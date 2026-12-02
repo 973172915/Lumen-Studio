@@ -135,6 +135,7 @@ def run(
     out_dir: Path,
     seed: int = 12345,
     mask: Path | None = None,
+    job_id: str | None = None,
 ) -> tuple[Trace, Path | None]:
     params = resolve(workflow, overrides)  # 参数不合规在这里就抛，不进 GPU
 
@@ -143,7 +144,7 @@ def run(
         raise ValueError(f"工作流 {workflow.ref} 需要遮罩（--mask）")
 
     trace = Trace(
-        job_id=time.strftime("%Y%m%d-%H%M%S"),
+        job_id=job_id or time.strftime("%Y%m%d-%H%M%S"),
         workflow=workflow.ref,
         params=params,
         seed=seed,

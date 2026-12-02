@@ -98,7 +98,7 @@ class Worker:
                 client = ComfyClient(base_url=self.comfy_url, job_timeout_s=self.timeout_s)
                 trace, dest = run_job(
                     client, workflow, req.image, req.params,
-                    self.out_dir / job_id, seed=req.seed, mask=req.mask,
+                    self.out_dir / job_id, seed=req.seed, mask=req.mask, job_id=job_id,
                 )
                 artifacts = {"image": str(dest)} if dest else {}
                 trace_path = trace.save(self.out_dir / job_id / "trace.json")
