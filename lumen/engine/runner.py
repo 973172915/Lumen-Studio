@@ -18,6 +18,18 @@ INPAINT_POSITIVE = "black fabric, dark shadow, seamless texture, photographic"
 NEGATIVE = "blurry, deformed face, extra fingers, watermark, text, plastic skin, over-smoothed"
 INPAINT_NEGATIVE = "text, watermark, logo, letters, white, gray, blank, flat, patch, uniform"
 
+# 换背景：场景 -> 背景提示词（提示词要"具体名词"，抽象词会出色块）
+SCENE_PROMPTS: dict[str, str] = {
+    "studio": "clean light-gray studio backdrop, soft gradient sweep, even lighting, no objects",
+    "beach": "sunny beach background, ocean horizon, soft warm light, shallow depth of field",
+    "street": "blurred city street at dusk, warm bokeh lights, urban background, shallow depth of field",
+    "forest": "green forest background, dappled sunlight, soft bokeh leaves",
+    "office": "modern office background, glass and wood, warm light, blurred",
+}
+BACKGROUND_NEGATIVE = (
+    "person, face, portrait, text, watermark, logo, seam, halo, border, frame, flat color, uniform"
+)
+
 
 @dataclass
 class Trace:
@@ -161,9 +173,12 @@ def run(
         trace.stage("upload", (time.perf_counter() - t) * 1000, file=Path(image).name, mask=trace.mask)
 
         ckpt = client.resolve_checkpoint(workflow.requires["models"][0])
-        if needs_mask:
+        if "scene" in params:                      # 换背景
+            positive = SCENE_PROMPTS.get(str(params["scene"]), SCENE_PROMPTS["studio"])
+            negative = BACKGROUND_NEGATIVE
+        elif needs_mask:                           # 局部重绘
             positive, negative = INPAINT_POSITIVE, INPAINT_NEGATIVE
-        else:
+        else:                                      # 人像精修
             positive = POSITIVE.format(style=params.get("style", "natural"))
             negative = NEGATIVE
 

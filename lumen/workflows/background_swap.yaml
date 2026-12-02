@@ -1,0 +1,48 @@
+id: background-swap
+version: 0.3.0
+display: 换背景
+description: 保留人物，把背景换成指定场景（基于背景遮罩重绘）
+
+requires:
+  models: [sd15/sd-v1-5-inpainting.ckpt]
+  mask: true
+  min_vram_gb: 4
+
+estimate:
+  seconds: 150
+  vram_gb: 4
+
+params:
+  scene:
+    type: enum
+    values: [studio, beach, street, forest, office]
+    default: beach
+    hint: 目标场景；对应一套背景提示词
+  denoise:
+    type: float
+    min: 0.8
+    max: 1.0
+    default: 1.0
+    hint: 换背景要 1.0，否则旧背景会透出来
+  steps:
+    type: int
+    min: 8
+    max: 40
+    default: 16
+  cfg:
+    type: float
+    min: 1.0
+    max: 12.0
+    default: 6.0
+  grow_mask:
+    type: int
+    min: 0
+    max: 64
+    default: 8
+    hint: 遮罩外扩；换背景建议小一点，别吃到人脸
+
+graph: graphs/portrait_inpaint.v0.2.0.json
+
+output:
+  max_side: 2048
+  format: png
