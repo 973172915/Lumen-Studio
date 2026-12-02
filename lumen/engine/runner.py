@@ -88,6 +88,8 @@ def _classify(exc: Exception) -> str:
         return "config_error"
     if "Unavailable" in msg or "不可用" in msg:
         return "backend_down"
+    if any(k in msg for k in ("无法连接", "10061", "ConnectError", "Connection refused", "ConnectionError")):
+        return "backend_down"
     if "超时" in msg or "timeout" in msg.lower():
         return "timeout"
     if "ckpt" in msg or "模型" in msg:
