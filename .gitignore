@@ -1,5 +1,5 @@
-.venv/
+﻿.venv/
 out/
 __pycache__/
 *.pyc
-_*.py
+/_scratch_*.py
