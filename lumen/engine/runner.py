@@ -14,7 +14,9 @@ POSITIVE = (
     "professional portrait photo, natural skin texture, soft daylight, 85mm lens, "
     "sharp eyes, clean background, style:{style}"
 )
+INPAINT_POSITIVE = "black fabric, dark shadow, seamless texture, photographic"
 NEGATIVE = "blurry, deformed face, extra fingers, watermark, text, plastic skin, over-smoothed"
+INPAINT_NEGATIVE = "text, watermark, logo, letters, white, gray, blank, flat, patch, uniform"
 
 
 @dataclass
@@ -25,6 +27,7 @@ class Trace:
     workflow: str
     params: dict
     seed: int
+    mask: str | None = None
     stages: list = field(default_factory=list)
     outcome: str = "running"
     error_class: str | None = None
@@ -39,6 +42,20 @@ class Trace:
         return path
 
 
+def _find(graph: dict, class_type: str) -> str | None:
+    for nid, node in graph.items():
+        if node.get("class_type") == class_type:
+            return nid
+    return None
+
+
+def _by_title(graph: dict, title: str) -> str:
+    for nid, node in graph.items():
+        if (node.get("_meta") or {}).get("title") == title:
+            return nid
+    raise ValueError(f"图里没有标题为 {title!r} 的节点（右键改标题）")
+
+
 def patch_graph(
     graph: dict,
     *,
@@ -50,35 +67,48 @@ def patch_graph(
     steps: int,
     cfg: float,
     denoise: float,
+    mask_name: str | None = None,
+    grow_mask: int | None = None,
 ) -> str:
     """按 class_type / 标题打补丁，返回 SaveImage 的节点 id。
 
-    不按节点 id 打补丁：ComfyUI 里连出来的图，id 是随机的（你那张是 1,2,3,4,5,7,8,9,10）。
+    - img2img 图：改 Checkpoint/LoadImage/两个 CLIP/KSampler
+    - inpaint 图：额外把 LoadImageMask 指向上传的遮罩（channel 固定 red）
     """
+    ckpt_node = _find(graph, "CheckpointLoaderSimple")
+    if ckpt_node is None:
+        raise ValueError("图里没有 CheckpointLoaderSimple 节点")
+    graph[ckpt_node]["inputs"]["ckpt_name"] = ckpt
 
-    def by_class(name: str) -> str:
-        hits = [nid for nid, node in graph.items() if node.get("class_type") == name]
-        if not hits:
-            raise ValueError(f"图里没有 {name} 节点")
-        return hits[0]
+    src_node = _find(graph, "LoadImage")
+    if src_node is None:
+        raise ValueError("图里没有 LoadImage 节点（源图）")
+    graph[src_node]["inputs"]["image"] = image_name
 
-    def by_title(title: str) -> str:
-        hits = [
-            nid
-            for nid, node in graph.items()
-            if (node.get("_meta") or {}).get("title") == title
-        ]
-        if not hits:
-            raise ValueError(f"图里没有标题为 {title!r} 的节点（右键改标题）")
-        return hits[0]
+    graph[_by_title(graph, "positive")]["inputs"]["text"] = positive
+    graph[_by_title(graph, "negative")]["inputs"]["text"] = negative
 
-    graph[by_class("CheckpointLoaderSimple")]["inputs"]["ckpt_name"] = ckpt
-    graph[by_class("LoadImage")]["inputs"]["image"] = image_name
-    graph[by_title("positive")]["inputs"]["text"] = positive
-    graph[by_title("negative")]["inputs"]["text"] = negative
+    ks_node = _find(graph, "KSampler")
+    if ks_node is None:
+        raise ValueError("图里没有 KSampler 节点")
+    graph[ks_node]["inputs"].update(seed=seed, steps=steps, cfg=cfg, denoise=denoise)
 
-    graph[by_class("KSampler")]["inputs"].update(seed=seed, steps=steps, cfg=cfg, denoise=denoise)
-    return by_class("SaveImage")
+    if mask_name:
+        mask_node = _find(graph, "LoadImageMask")
+        if mask_node is None:
+            raise ValueError("这个工作流没有 LoadImageMask 节点，不能传遮罩")
+        graph[mask_node]["inputs"]["image"] = mask_name
+        graph[mask_node]["inputs"]["channel"] = "red"  # 我们约定：白=要重绘
+
+    if grow_mask is not None:
+        inpaint_node = _find(graph, "VAEEncodeForInpaint")
+        if inpaint_node is not None:
+            graph[inpaint_node]["inputs"]["grow_mask_by"] = grow_mask
+
+    out_node = _find(graph, "SaveImage")
+    if out_node is None:
+        raise ValueError("图里没有 SaveImage 节点")
+    return out_node
 
 
 def _classify(exc: Exception) -> str:
@@ -104,13 +134,20 @@ def run(
     overrides: dict,
     out_dir: Path,
     seed: int = 12345,
+    mask: Path | None = None,
 ) -> tuple[Trace, Path | None]:
     params = resolve(workflow, overrides)  # 参数不合规在这里就抛，不进 GPU
+
+    needs_mask = bool(workflow.requires.get("mask"))
+    if needs_mask and mask is None:
+        raise ValueError(f"工作流 {workflow.ref} 需要遮罩（--mask）")
+
     trace = Trace(
         job_id=time.strftime("%Y%m%d-%H%M%S"),
         workflow=workflow.ref,
         params=params,
         seed=seed,
+        mask=Path(mask).name if mask else None,
     )
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -119,19 +156,28 @@ def run(
 
         t = time.perf_counter()
         image_name = client.upload_image(Path(image))
-        trace.stage("upload", (time.perf_counter() - t) * 1000, file=Path(image).name)
+        mask_name = client.upload_image(Path(mask)) if mask else None
+        trace.stage("upload", (time.perf_counter() - t) * 1000, file=Path(image).name, mask=trace.mask)
 
         ckpt = client.resolve_checkpoint(workflow.requires["models"][0])
+        if needs_mask:
+            positive, negative = INPAINT_POSITIVE, INPAINT_NEGATIVE
+        else:
+            positive = POSITIVE.format(style=params.get("style", "natural"))
+            negative = NEGATIVE
+
         out_node = patch_graph(
             graph,
             image_name=image_name,
             ckpt=ckpt,
-            positive=POSITIVE.format(style=params["style"]),
-            negative=NEGATIVE,
+            positive=positive,
+            negative=negative,
             seed=seed,
             steps=params["steps"],
             cfg=params["cfg"],
             denoise=params["denoise"],
+            mask_name=mask_name,
+            grow_mask=params.get("grow_mask"),
         )
 
         t = time.perf_counter()

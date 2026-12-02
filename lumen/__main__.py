@@ -52,10 +52,17 @@ def cmd_run(args) -> int:
         overrides[key] = value
 
     client = ComfyClient(base_url=args.comfy, job_timeout_s=args.timeout)
+    mask = Path(args.mask) if args.mask else None
     try:
-        trace, dest = run(client, workflow, Path(args.image), overrides, Path(args.out), seed=args.seed)
+        trace, dest = run(
+            client, workflow, Path(args.image), overrides, Path(args.out),
+            seed=args.seed, mask=mask,
+        )
     except ParamError as exc:
         print(f"参数错误：{exc}")
+        return 2
+    except ValueError as exc:
+        print(f"输入错误：{exc}")
         return 2
 
     trace_path = trace.save(Path(args.out) / f"{trace.job_id}.trace.json")
@@ -72,6 +79,27 @@ def cmd_run(args) -> int:
     return 1
 
 
+def cmd_serve(args) -> int:
+    try:
+        import uvicorn
+    except ImportError:
+        print("缺依赖：pip install uvicorn fastapi")
+        return 2
+    from .api.app import create_app
+
+    app = create_app(
+        workflow_dir=Path(args.workflow_dir),
+        out_dir=Path(args.out),
+        db_path=Path(args.db),
+        comfy_url=args.comfy,
+        timeout_s=args.timeout,
+        concurrency=args.concurrency,
+    )
+    print(f"lumen serve -> http://{args.host}:{args.port}  （Ctrl+C 停止）")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="lumen")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -81,12 +109,24 @@ def main(argv=None) -> int:
     r = sub.add_parser("run", help="跑一条任务")
     r.add_argument("--workflow", required=True)
     r.add_argument("--image", required=True)
+    r.add_argument("--mask", default=None, help="遮罩图（白=要重绘），inpaint 工作流必填")
     r.add_argument("--param", action="append", default=[], help="k=v，可重复")
     r.add_argument("--out", default="out/_out")
     r.add_argument("--comfy", default="http://127.0.0.1:8188")
     r.add_argument("--seed", type=int, default=12345)
     r.add_argument("--timeout", type=float, default=1800)
     r.set_defaults(func=cmd_run)
+
+    s = sub.add_parser("serve", help="启动 HTTP API")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8000)
+    s.add_argument("--workflow-dir", default="lumen/workflows")
+    s.add_argument("--out", default="out/_out")
+    s.add_argument("--db", default="out/jobs.sqlite3")
+    s.add_argument("--comfy", default="http://127.0.0.1:8188")
+    s.add_argument("--timeout", type=float, default=1800)
+    s.add_argument("--concurrency", type=int, default=1)
+    s.set_defaults(func=cmd_serve)
 
     args = parser.parse_args(argv)
     return args.func(args)

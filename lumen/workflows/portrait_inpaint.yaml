@@ -1,0 +1,44 @@
+id: portrait-inpaint
+version: 0.2.0
+display: 局部重绘
+description: 涂哪里改哪里；去水印、祛瑕疵、换局部内容
+
+requires:
+  models: [sd15/sd-v1-5-inpainting.ckpt]
+  mask: true
+  min_vram_gb: 4
+
+estimate:
+  seconds: 180
+  vram_gb: 4
+
+params:
+  denoise:
+    type: float
+    min: 0.6
+    max: 1.0
+    default: 1.0
+    hint: inpaint 必须接近 1.0；低于 0.7 会保留原图残影（灰斑）
+  steps:
+    type: int
+    min: 8
+    max: 40
+    default: 16
+    hint: CPU 上 16 步 × 400x600 约 2~4 分钟
+  cfg:
+    type: float
+    min: 1.0
+    max: 12.0
+    default: 6.0
+  grow_mask:
+    type: int
+    min: 0
+    max: 64
+    default: 16
+    hint: 遮罩向外扩多少像素；太小接缝硬，太大改动范围失控
+
+graph: graphs/portrait_inpaint.v0.2.0.json
+
+output:
+  max_side: 2048
+  format: png
