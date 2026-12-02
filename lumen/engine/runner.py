@@ -168,8 +168,12 @@ def run(
         graph = json.loads(workflow.graph.read_text(encoding="utf-8"))
 
         t = time.perf_counter()
-        image_name = client.upload_image(Path(image))
-        mask_name = client.upload_image(Path(mask)) if mask else None
+        # 文件名里带 job_id：避免 ComfyUI 把"同名上传"当成同一份输入而命中旧缓存
+        image_name = client.upload_image(Path(image), filename=f"{trace.job_id}_{Path(image).name}")
+        mask_name = (
+            client.upload_image(Path(mask), filename=f"{trace.job_id}_{Path(mask).name}")
+            if mask else None
+        )
         trace.stage("upload", (time.perf_counter() - t) * 1000, file=Path(image).name, mask=trace.mask)
 
         ckpt = client.resolve_checkpoint(workflow.requires["models"][0])

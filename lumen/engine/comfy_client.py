@@ -57,15 +57,20 @@ class ComfyClient:
 
     # ---------- 资源 ----------
 
-    def upload_image(self, path: Path, subdir: str = "portrait-studio") -> str:
-        """上传输入图，返回 ComfyUI 侧的图片名（LoadImage 节点要的就是它）。"""
+    def upload_image(self, path: Path, subdir: str = "lumen", filename: str | None = None) -> str:
+        """上传输入图，返回 ComfyUI 侧的图片名（LoadImage 节点要的就是它）。
+
+        filename 必须唯一：ComfyUI 会按节点输入缓存执行结果，
+        同名文件重复上传会被判定为"输入没变"从而复用旧结果（返回上一次的图）。
+        """
         path = Path(path)
         if not path.exists():
             raise BackendError(f"输入图片不存在：{path}")
+        upload_name = filename or path.name
         try:
             with httpx.Client(timeout=max(self.timeout_s, 60.0)) as c:
                 with path.open("rb") as fh:
-                    files = {"image": (path.name, fh, "application/octet-stream")}
+                    files = {"image": (upload_name, fh, "application/octet-stream")}
                     data = {"overwrite": "true", "subfolder": subdir}
                     r = c.post(f"{self.base_url}/upload/image", files=files, data=data)
                 r.raise_for_status()
