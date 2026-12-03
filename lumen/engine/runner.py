@@ -42,6 +42,7 @@ class Trace:
     seed: int
     mask: str | None = None
     stages: list = field(default_factory=list)
+    artifacts: dict = field(default_factory=dict)
     outcome: str = "running"
     error_class: str | None = None
     error: str | None = None
@@ -73,38 +74,51 @@ def patch_graph(
     graph: dict,
     *,
     image_name: str,
-    ckpt: str,
-    positive: str,
-    negative: str,
-    seed: int,
-    steps: int,
-    cfg: float,
-    denoise: float,
+    ckpt: str | None = None,
+    positive: str | None = None,
+    negative: str | None = None,
+    seed: int | None = None,
+    steps: int | None = None,
+    cfg: float | None = None,
+    denoise: float | None = None,
     mask_name: str | None = None,
     grow_mask: int | None = None,
+    matte_bg: str | None = None,
 ) -> str:
     """按 class_type / 标题打补丁，返回 SaveImage 的节点 id。
 
-    - img2img 图：改 Checkpoint/LoadImage/两个 CLIP/KSampler
-    - inpaint 图：额外把 LoadImageMask 指向上传的遮罩（channel 固定 red）
+    图里没有哪类节点就跳过哪类补丁——所以同一个引擎既能跑
+    "生图工作流"（有 KSampler），也能跑"纯图像处理工作流"（如证件照，没有采样器）。
     """
-    ckpt_node = _find(graph, "CheckpointLoaderSimple")
-    if ckpt_node is None:
-        raise ValueError("图里没有 CheckpointLoaderSimple 节点")
-    graph[ckpt_node]["inputs"]["ckpt_name"] = ckpt
-
     src_node = _find(graph, "LoadImage")
     if src_node is None:
         raise ValueError("图里没有 LoadImage 节点（源图）")
     graph[src_node]["inputs"]["image"] = image_name
 
-    graph[_by_title(graph, "positive")]["inputs"]["text"] = positive
-    graph[_by_title(graph, "negative")]["inputs"]["text"] = negative
+    if ckpt:
+        ckpt_node = _find(graph, "CheckpointLoaderSimple")
+        if ckpt_node is not None:
+            graph[ckpt_node]["inputs"]["ckpt_name"] = ckpt
+
+    if positive is not None and negative is not None:
+        try:
+            graph[_by_title(graph, "positive")]["inputs"]["text"] = positive
+            graph[_by_title(graph, "negative")]["inputs"]["text"] = negative
+        except ValueError:
+            pass  # 图里没有提示词节点（如证件照），跳过
 
     ks_node = _find(graph, "KSampler")
-    if ks_node is None:
-        raise ValueError("图里没有 KSampler 节点")
-    graph[ks_node]["inputs"].update(seed=seed, steps=steps, cfg=cfg, denoise=denoise)
+    if ks_node is not None:
+        updates = {}
+        if seed is not None:
+            updates["seed"] = seed
+        if steps is not None:
+            updates["steps"] = steps
+        if cfg is not None:
+            updates["cfg"] = cfg
+        if denoise is not None:
+            updates["denoise"] = denoise
+        graph[ks_node]["inputs"].update(updates)
 
     if mask_name:
         mask_node = _find(graph, "LoadImageMask")
@@ -117,6 +131,10 @@ def patch_graph(
         inpaint_node = _find(graph, "VAEEncodeForInpaint")
         if inpaint_node is not None:
             graph[inpaint_node]["inputs"]["grow_mask_by"] = grow_mask
+
+    matte_node = _find(graph, "LumenMatte")
+    if matte_node is not None and matte_bg:
+        graph[matte_node]["inputs"]["bg_color"] = matte_bg
 
     out_node = _find(graph, "SaveImage")
     if out_node is None:
@@ -138,6 +156,23 @@ def _classify(exc: Exception) -> str:
     if "ckpt" in msg or "模型" in msg:
         return "model_missing"
     return "backend_error"
+
+
+def _postprocess(workflow, dest: Path, params: dict) -> dict:
+    """工作流跑完后的"规格化"阶段：裁剪、排版、合规校验。"""
+    kind = (workflow.postprocess or {}).get("type")
+    if not kind:
+        return {}
+    if kind == "idphoto":
+        from ..spec.postprocess import run_idphoto
+
+        return run_idphoto(
+            dest,
+            config=workflow.postprocess.get("config", "configs/idphoto.yaml"),
+            size=str(params.get("size", "one_inch")),
+            bg=str(params.get("bg", "blue")),
+        )
+    raise ValueError(f"未知后处理类型 {kind!r}")
 
 
 def run(
@@ -177,13 +212,16 @@ def run(
         )
         trace.stage("upload", (time.perf_counter() - t) * 1000, file=Path(image).name, mask=trace.mask)
 
-        ckpt = client.resolve_checkpoint(workflow.requires["models"][0])
+        models = workflow.requires.get("models") or []
+        ckpt = client.resolve_checkpoint(models[0]) if models else None
+
+        positive = negative = None
         if "scene" in params:                      # 换背景
             positive = SCENE_PROMPTS.get(str(params["scene"]), SCENE_PROMPTS["studio"])
             negative = BACKGROUND_NEGATIVE
         elif needs_mask:                           # 局部重绘
             positive, negative = INPAINT_POSITIVE, INPAINT_NEGATIVE
-        else:                                      # 人像精修
+        elif "denoise" in params:                  # 人像精修
             positive = POSITIVE.format(style=params.get("style", "natural"))
             negative = NEGATIVE
 
@@ -194,17 +232,24 @@ def run(
             positive=positive,
             negative=negative,
             seed=seed,
-            steps=params["steps"],
-            cfg=params["cfg"],
-            denoise=params["denoise"],
+            steps=params.get("steps"),
+            cfg=params.get("cfg"),
+            denoise=params.get("denoise"),
             mask_name=mask_name,
             grow_mask=params.get("grow_mask"),
+            matte_bg=params.get("bg"),
         )
 
         t = time.perf_counter()
         dest = out_dir / f"{trace.job_id}.png"
         client.run(graph, output_node=out_node, dest=dest)
-        trace.stage("generate", (time.perf_counter() - t) * 1000, model=ckpt)
+        trace.stage("generate", (time.perf_counter() - t) * 1000, model=ckpt or "none")
+
+        t = time.perf_counter()
+        extra = _postprocess(workflow, dest, params)
+        if extra:
+            trace.stage("postprocess", (time.perf_counter() - t) * 1000, artifacts=list(extra))
+            trace.artifacts = extra
 
         trace.outcome = "ok"
         return trace, dest

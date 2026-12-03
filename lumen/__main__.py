@@ -70,6 +70,16 @@ def cmd_run(args) -> int:
 
     if trace.outcome == "ok":
         print(f"出图   : {dest}")
+        arts = trace.artifacts or {}
+        if arts.get("idphoto"):
+            print(f"证件照 : {arts['idphoto']}")
+            rep = arts.get("compliance") or {}
+            verdict = "通过" if rep.get("passed") else "未通过"
+            print(f"合规   : {rep.get('score', '?')} 分（{verdict}）")
+            for f in rep.get("findings", []):
+                print(f"   {'OK ' if f['passed'] else '!! '}{f['name']}: {f['detail']}")
+        if arts.get("sheet"):
+            print(f"相纸   : {arts['sheet']}")
         print(f"耗时   : {total:.1f}s")
         print(f"trace  : {trace_path}")
         return 0

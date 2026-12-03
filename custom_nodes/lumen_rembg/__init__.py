@@ -23,6 +23,16 @@ except Exception as exc:  # pragma: no cover - 依赖缺失时不该让整个 Co
     _IMPORT_ERROR = exc
 
 MODELS = ["isnet-general-use", "u2net", "u2net_human_seg", "isnet-anime", "birefnet-general"]
+
+# 证件照常用底色；black = 不合成（保留抠图感）
+BG_COLORS: dict[str, tuple[int, int, int]] = {
+    "white": (255, 255, 255),
+    "gray": (200, 200, 200),
+    "blue": (67, 142, 219),
+    "red": (214, 0, 27),
+    "black": (0, 0, 0),
+}
+
 _SESSIONS: dict[str, object] = {}
 
 
@@ -45,6 +55,7 @@ class LumenMatte:
                 "model": (MODELS,),
                 "alpha_matting": (["disable", "enable"], {"default": "disable"}),
                 "mask_mode": (["background", "foreground"], {"default": "background"}),
+                "bg_color": (list(BG_COLORS.keys()), {"default": "black"}),
             }
         }
 
@@ -53,9 +64,10 @@ class LumenMatte:
     FUNCTION = "run"
     CATEGORY = "lumen"
 
-    def run(self, image, model, alpha_matting, mask_mode):
+    def run(self, image, model, alpha_matting, mask_mode, bg_color="black"):
         session = _session(model)
         use_alpha = alpha_matting == "enable"
+        fill = BG_COLORS.get(bg_color, (0, 0, 0))
 
         out_images, out_masks = [], []
         for i in range(image.shape[0]):
@@ -66,8 +78,8 @@ class LumenMatte:
             alpha = np.asarray(cut.getchannel("A"), dtype=np.float32) / 255.0   # 1 = 人
             rgb = np.asarray(cut.convert("RGB"), dtype=np.float32) / 255.0
 
-            # 背景透明处用黑底填充，避免后续节点拿到"空"区域
-            bg = np.zeros_like(rgb)
+            # 透明处按底色填充（证件照就靠这个一步出底色）
+            bg = np.asarray(fill, dtype=np.float32).reshape(1, 1, 3) / 255.0
             a3 = alpha[..., None]
             composed = rgb * a3 + bg * (1.0 - a3)
 

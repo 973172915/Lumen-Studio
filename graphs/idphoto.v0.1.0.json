@@ -1,0 +1,40 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "portrait.png"
+    },
+    "_meta": {
+      "title": "加载图像"
+    }
+  },
+  "2": {
+    "class_type": "LumenMatte",
+    "inputs": {
+      "image": [
+        "1",
+        0
+      ],
+      "model": "isnet-general-use",
+      "alpha_matting": "enable",
+      "mask_mode": "background",
+      "bg_color": "blue"
+    },
+    "_meta": {
+      "title": "Lumen 抠图（rembg）"
+    }
+  },
+  "3": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "2",
+        0
+      ],
+      "filename_prefix": "lumen/idphoto"
+    },
+    "_meta": {
+      "title": "保存图像"
+    }
+  }
+}

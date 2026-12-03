@@ -101,6 +101,7 @@ class Worker:
                     self.out_dir / job_id, seed=req.seed, mask=req.mask, job_id=job_id,
                 )
                 artifacts = {"image": str(dest)} if dest else {}
+                artifacts.update(getattr(trace, "artifacts", {}) or {})
                 trace_path = trace.save(self.out_dir / job_id / "trace.json")
                 artifacts["trace"] = str(trace_path)
                 self.store.update(

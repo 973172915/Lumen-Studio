@@ -1,0 +1,36 @@
+id: idphoto
+version: 0.1.0
+display: 证件照
+description: 自动抠图换底 + 规格裁剪 + 6 条合规校验（白/蓝/红底，一寸/二寸）
+
+requires:
+  models: []
+  custom_nodes: [LumenMatte]
+  min_vram_gb: 0
+
+estimate:
+  seconds: 6
+  vram_gb: 0
+
+params:
+  size:
+    type: enum
+    values: [one_inch, small_two, two_inch]
+    default: one_inch
+    hint: 一寸 295x413 / 小二寸 413x531 / 二寸 413x579（300dpi）
+  bg:
+    type: enum
+    values: [white, blue, red, gray]
+    default: blue
+    hint: 证件照常用底色
+
+graph: graphs/idphoto.v0.1.0.json
+
+# 跑完后的规格化阶段：裁剪 + 排版 + 合规校验（纯 Python，可单测）
+postprocess:
+  type: idphoto
+  config: configs/idphoto.yaml
+
+output:
+  format: jpg
+  dpi: 300
