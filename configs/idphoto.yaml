@@ -1,0 +1,37 @@
+# 证件照规格 —— 全项目唯一真相来源
+# 裁剪、校验、Web 选项都从这里读，改这里不改代码。
+
+sizes:
+  one_inch:   { label: 一寸,    w: 295, h: 413, dpi: 300, mm: [25, 35] }
+  small_two:  { label: 小二寸,  w: 413, h: 531, dpi: 300, mm: [35, 45] }
+  two_inch:   { label: 二寸,    w: 413, h: 579, dpi: 300, mm: [35, 49] }
+
+backgrounds:
+  white: [255, 255, 255]
+  blue:  [67, 142, 219]
+  red:   [214, 0, 27]
+  gray:  [200, 200, 200]
+
+# 构图约束：按"输出图"的像素比例算
+composition:
+  face_ratio: 0.50       # 脸部高度占画面高度（0.45~0.60 是常见规范）
+  head_margin: 0.11      # 头顶留白占画面高度（0.08~0.15）
+  shoulder_ratio: 0.30   # 肩部以下至少留多少（可选检查项）
+
+# 合规校验阈值（每条都可量化）
+checks:
+  bg_color_tolerance: 40     # 判定"属于目标底色"的颜色距离
+  bg_border_ratio: 0.95      # 边框上属于目标底色的像素占比下限
+  bg_uniform_std: 3.0        # 未知底色时的回退：四角标准差上限
+  face_ratio:   { min: 0.45, max: 0.60 }
+  head_margin:  { min: 0.08, max: 0.15 }
+  sharpness:    { min: 40 }        # 拉普拉斯方差
+  bg_brightness_range: 12          # 背景亮度极差上限（判阴影/光斑）
+  fg_bg_contrast: 60               # 人脸与背景的色彩距离下限
+
+# 排版：6 寸相纸（152x102mm）一行 4 张、两行
+sheet:
+  paper_mm: [152, 102]
+  dpi: 300
+  gap_px: 20
+  margin_px: 30
