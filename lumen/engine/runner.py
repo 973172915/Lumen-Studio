@@ -31,6 +31,16 @@ BACKGROUND_NEGATIVE = (
     "person, face, portrait, text, watermark, logo, seam, halo, border, frame, flat color, uniform"
 )
 
+# 换西装：正向要写清"西装 + 衬衫 + 领带"，负向要挡住休闲服
+SUIT_POSITIVE = (
+    "dark navy business suit, white dress shirt, silk tie, formal business attire, "
+    "studio lighting, sharp fabric texture, tailored shoulders"
+)
+SUIT_NEGATIVE = (
+    "casual clothes, t-shirt, hoodie, sweater, bare shoulders, text, watermark, "
+    "deformed collar, distorted neckline, blurry, extra fingers"
+)
+
 
 @dataclass
 class Trace:
@@ -158,8 +168,40 @@ def _classify(exc: Exception) -> str:
     return "backend_error"
 
 
-def _postprocess(workflow, dest: Path, params: dict) -> dict:
-    """工作流跑完后的"规格化"阶段：裁剪、排版、合规校验。"""
+def _preprocess(workflow, image_path: Path, params: dict) -> Path | None:
+    """跑图之前需要自动生成的输入（例如换装的衣服遮罩）。"""
+    kind = (workflow.preprocess or {}).get("type")
+    if not kind:
+        return None
+    if kind == "suit_mask":
+        from PIL import Image
+
+        from ..spec.clothes import suit_mask_for_crop
+        from ..spec.geometry import detect_head_bbox, load_spec, plan_crop
+
+        config = workflow.preprocess.get("config", "configs/idphoto.yaml")
+        spec = load_spec(config)
+        size = spec.size(str(params.get("size", "one_inch")))
+        with Image.open(image_path) as im:
+            img = im.convert("RGB")
+            head, _ = detect_head_bbox(img)
+            plan = plan_crop(
+                img.size, head, (size.w, size.h),
+                face_ratio=spec.composition.face_ratio,
+                head_margin=spec.composition.head_margin,
+            )
+            mask = suit_mask_for_crop(
+                img.size, plan,
+                top_ratio=float(workflow.preprocess.get("top_ratio", 0.56)),
+            )
+        dest = image_path.with_name(f"suitmask_{image_path.stem}.png")
+        mask.save(dest)
+        return dest
+    raise ValueError(f"未知预处理类型 {kind!r}")
+
+
+def _postprocess(workflow, dest: Path, params: dict, client=None) -> dict:
+    """工作流跑完后的"规格化"阶段：裁剪、排版、合规校验，必要时再调一次 ComfyUI 补身。"""
     kind = (workflow.postprocess or {}).get("type")
     if not kind:
         return {}
@@ -172,6 +214,72 @@ def _postprocess(workflow, dest: Path, params: dict) -> dict:
             size=str(params.get("size", "one_inch")),
             bg=str(params.get("bg", "blue")),
         )
+
+    if kind == "idphoto_suit":
+        from PIL import Image
+
+        from ..compliance import evaluate
+        from ..spec.clothes import body_fill_mask
+        from ..spec.geometry import load_spec, save_jpeg
+        from ..spec.postprocess import run_idphoto
+
+        config = workflow.postprocess.get("config", "configs/idphoto.yaml")
+        size_key = str(params.get("size", "one_inch"))
+        bg_key = str(params.get("bg", "blue"))
+
+        # ① 先出合规证件照（抠图+底色已由主图完成，这里只做裁剪/排版/校验）
+        base = run_idphoto(dest, config=config, size=size_key, bg=bg_key, make_sheet=True)
+        jpg = Path(base["idphoto"])
+
+        # ② 在成品画布上补肩 + 换西装（原图没有身体时必需）
+        with Image.open(jpg) as im:
+            mask = body_fill_mask(
+                im.convert("RGB"),
+                top_ratio=float(workflow.postprocess.get("top_ratio", 0.58)),
+            )
+        mask_path = jpg.with_name(f"{jpg.stem}_bodymask.png")
+        mask.save(mask_path)
+
+        if client is not None:
+            graph = json.loads(
+                Path(workflow.postprocess["fill_graph"]).read_text(encoding="utf-8")
+            )
+            models = workflow.requires.get("models") or []
+            ckpt = client.resolve_checkpoint(models[0]) if models else None
+            img_name = client.upload_image(jpg, filename=f"{jpg.stem}_src.png")
+            mask_name = client.upload_image(mask_path, filename=f"{mask_path.stem}.png")
+            out_node = patch_graph(
+                graph,
+                image_name=img_name,
+                ckpt=ckpt,
+                positive=SUIT_POSITIVE,
+                negative=SUIT_NEGATIVE,
+                seed=int(params.get("seed", 12345)),
+                steps=params.get("steps"),
+                cfg=params.get("cfg"),
+                denoise=params.get("denoise"),
+                mask_name=mask_name,
+            )
+            filled = jpg.with_name(f"{jpg.stem}_filled.png")
+            client.run(graph, output_node=out_node, dest=filled)
+
+            spec = load_spec(config)
+            size_spec = spec.size(size_key)
+            canvas = Image.open(filled).convert("RGB").resize(
+                (size_spec.w, size_spec.h), Image.LANCZOS
+            )  # inpaint 会裁到 8 的倍数，这里拉回规格尺寸
+            report = evaluate(
+                filled,
+                tuple(base.get("face_out") or (0, 0, 1, 1)),
+                spec.checks,
+                bg_color=spec.background(bg_key),
+            )
+            save_jpeg(canvas, jpg, dpi=size_spec.dpi)
+            base["compliance"] = report.as_dict()
+            base["filled"] = str(filled)
+
+        return base
+
     raise ValueError(f"未知后处理类型 {kind!r}")
 
 
@@ -186,6 +294,10 @@ def run(
     job_id: str | None = None,
 ) -> tuple[Trace, Path | None]:
     params = resolve(workflow, overrides)  # 参数不合规在这里就抛，不进 GPU
+
+    # 需要遮罩但没给：有些工作流能自己算（换装的西装区域）
+    if mask is None and workflow.preprocess:
+        mask = _preprocess(workflow, Path(image), params)
 
     needs_mask = bool(workflow.requires.get("mask"))
     if needs_mask and mask is None:
@@ -219,6 +331,8 @@ def run(
         if "scene" in params:                      # 换背景
             positive = SCENE_PROMPTS.get(str(params["scene"]), SCENE_PROMPTS["studio"])
             negative = BACKGROUND_NEGATIVE
+        elif (workflow.preprocess or {}).get("type") == "suit_mask":   # 换西装
+            positive, negative = SUIT_POSITIVE, SUIT_NEGATIVE
         elif needs_mask:                           # 局部重绘
             positive, negative = INPAINT_POSITIVE, INPAINT_NEGATIVE
         elif "denoise" in params:                  # 人像精修
@@ -246,7 +360,7 @@ def run(
         trace.stage("generate", (time.perf_counter() - t) * 1000, model=ckpt or "none")
 
         t = time.perf_counter()
-        extra = _postprocess(workflow, dest, params)
+        extra = _postprocess(workflow, dest, params, client)
         if extra:
             trace.stage("postprocess", (time.perf_counter() - t) * 1000, artifacts=list(extra))
             trace.artifacts = extra

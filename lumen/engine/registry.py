@@ -29,6 +29,7 @@ class Workflow:
     estimate: dict = field(default_factory=dict)
     output: dict = field(default_factory=dict)
     postprocess: dict = field(default_factory=dict)
+    preprocess: dict = field(default_factory=dict)
 
     @property
     def ref(self) -> str:
@@ -92,4 +93,5 @@ def load_workflow(path: Path) -> Workflow:
         estimate=dict(raw.get("estimate") or {}),
         output=dict(raw.get("output") or {}),
         postprocess=dict(raw.get("postprocess") or {}),
+        preprocess=dict(raw.get("preprocess") or {}),
     )

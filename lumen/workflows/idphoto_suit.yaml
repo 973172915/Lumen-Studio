@@ -1,0 +1,53 @@
+id: idphoto-suit
+version: 0.2.0
+display: 证件照（西装）
+description: 抠图换底 → 规格裁剪 → 补肩换西装 → 合规校验（一条流水线四步）
+
+requires:
+  models: [sd15/sd-v1-5-inpainting.ckpt]
+  custom_nodes: [LumenMatte]
+  min_vram_gb: 4
+
+estimate:
+  seconds: 160
+  vram_gb: 4
+
+params:
+  size:
+    type: enum
+    values: [one_inch, small_two, two_inch]
+    default: one_inch
+  bg:
+    type: enum
+    values: [white, blue, red, gray]
+    default: blue
+  denoise:
+    type: float
+    min: 0.85
+    max: 1.0
+    default: 1.0
+    hint: 补身换装必须接近 1.0
+  steps:
+    type: int
+    min: 8
+    max: 40
+    default: 20
+  cfg:
+    type: float
+    min: 1.0
+    max: 12.0
+    default: 6.5
+
+# 主图：只在 ComfyUI 里做"抠图 + 纯色底"（快，6 秒）
+graph: graphs/idphoto.v0.1.0.json
+
+# 后处理：裁剪排版 → 在成品画布上补肩换西装（第二次调 ComfyUI）→ 合规校验
+postprocess:
+  type: idphoto_suit
+  config: configs/idphoto.yaml
+  fill_graph: graphs/suit_fill.v0.1.0.json
+  top_ratio: 0.58
+
+output:
+  format: jpg
+  dpi: 300

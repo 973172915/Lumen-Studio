@@ -104,23 +104,27 @@ def border_pixels(
     rgb: np.ndarray,
     frac: float = 0.06,
     sides: tuple[str, ...] = ("top", "left", "right"),
+    height_limit: float = 0.55,
 ) -> np.ndarray:
     """取图片边框像素。
 
-    证件照默认只取 **上/左/右** 三条边：底边是人物的肩膀，本来就该占满，
-    要求它纯色会把所有合规的照片判成不合格（真实退件原因也不是这个）。
+    证件照默认只取 **上边 + 左右两侧的上半段**（肩线以上）：
+    - 底边是人物的肩膀/西装，本来就该占满；
+    - 左右下段也是肩膀，触边是正常的。
+    只有"肩线以上、人物之外"的区域才必须是纯背景。
     """
     h, w, _ = rgb.shape
     t = max(2, int(min(h, w) * frac))
+    lim = max(t, int(h * height_limit))
     parts = []
     if "top" in sides:
         parts.append(rgb[:t, :].reshape(-1, 3))
     if "bottom" in sides:
         parts.append(rgb[-t:, :].reshape(-1, 3))
     if "left" in sides:
-        parts.append(rgb[:, :t].reshape(-1, 3))
+        parts.append(rgb[:lim, :t].reshape(-1, 3))
     if "right" in sides:
-        parts.append(rgb[:, -t:].reshape(-1, 3))
+        parts.append(rgb[:lim, -t:].reshape(-1, 3))
     if not parts:
         raise ValueError("sides 不能为空")
     return np.concatenate(parts)

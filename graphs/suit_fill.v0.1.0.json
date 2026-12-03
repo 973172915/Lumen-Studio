@@ -1,0 +1,100 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "idphoto.png"
+    },
+    "_meta": {
+      "title": "加载图像"
+    }
+  },
+  "2": {
+    "class_type": "LoadImageMask",
+    "inputs": {
+      "image": "body_mask.png",
+      "channel": "red"
+    },
+    "_meta": {
+      "title": "补身遮罩"
+    }
+  },
+  "3": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "sd15/sd-v1-5-inpainting.ckpt"
+    },
+    "_meta": {
+      "title": "Checkpoint加载器（简易）"
+    }
+  },
+  "4": {
+    "class_type": "VAEEncodeForInpaint",
+    "inputs": {
+      "pixels": ["1", 0],
+      "vae": ["3", 2],
+      "mask": ["2", 0],
+      "grow_mask_by": 8
+    },
+    "_meta": {
+      "title": "VAE编码（局部重绘）"
+    }
+  },
+  "5": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "dark navy business suit jacket, white dress shirt, silk tie, formal business attire, shoulders, chest, studio lighting, sharp fabric texture",
+      "clip": ["3", 1]
+    },
+    "_meta": {
+      "title": "positive"
+    }
+  },
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "bare shoulders, empty space, flat blue block, casual clothes, t-shirt, text, watermark, deformed collar, blurry",
+      "clip": ["3", 1]
+    },
+    "_meta": {
+      "title": "negative"
+    }
+  },
+  "7": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 12345,
+      "steps": 20,
+      "cfg": 6.5,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 1.0,
+      "model": ["3", 0],
+      "positive": ["5", 0],
+      "negative": ["6", 0],
+      "latent_image": ["4", 0]
+    },
+    "_meta": {
+      "title": "K采样器"
+    }
+  },
+  "8": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": ["7", 0],
+      "vae": ["3", 2]
+    },
+    "_meta": {
+      "title": "VAE解码"
+    }
+  },
+  "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["8", 0],
+      "filename_prefix": "lumen/suit_fill"
+    },
+    "_meta": {
+      "title": "保存图像"
+    }
+  }
+}

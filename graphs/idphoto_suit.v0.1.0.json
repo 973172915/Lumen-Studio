@@ -1,0 +1,152 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "portrait.png"
+    },
+    "_meta": {
+      "title": "加载图像"
+    }
+  },
+  "2": {
+    "class_type": "LumenMatte",
+    "inputs": {
+      "image": [
+        "1",
+        0
+      ],
+      "model": "isnet-general-use",
+      "alpha_matting": "enable",
+      "mask_mode": "background",
+      "bg_color": "blue"
+    },
+    "_meta": {
+      "title": "Lumen 抠图（rembg）"
+    }
+  },
+  "3": {
+    "class_type": "LoadImageMask",
+    "inputs": {
+      "image": "suit_mask.png",
+      "channel": "red"
+    },
+    "_meta": {
+      "title": "西装遮罩"
+    }
+  },
+  "4": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "sd15/sd-v1-5-inpainting.ckpt"
+    },
+    "_meta": {
+      "title": "Checkpoint加载器（简易）"
+    }
+  },
+  "5": {
+    "class_type": "VAEEncodeForInpaint",
+    "inputs": {
+      "pixels": [
+        "2",
+        0
+      ],
+      "vae": [
+        "4",
+        2
+      ],
+      "mask": [
+        "3",
+        0
+      ],
+      "grow_mask_by": 6
+    },
+    "_meta": {
+      "title": "VAE编码（局部重绘）"
+    }
+  },
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "dark navy business suit, white shirt, tie, formal attire, studio lighting, sharp fabric texture",
+      "clip": [
+        "4",
+        1
+      ]
+    },
+    "_meta": {
+      "title": "positive"
+    }
+  },
+  "7": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "casual clothes, t-shirt, hoodie, bare shoulders, text, watermark, deformed collar, blurry",
+      "clip": [
+        "4",
+        1
+      ]
+    },
+    "_meta": {
+      "title": "negative"
+    }
+  },
+  "8": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 12345,
+      "steps": 16,
+      "cfg": 6.5,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 1.0,
+      "model": [
+        "4",
+        0
+      ],
+      "positive": [
+        "6",
+        0
+      ],
+      "negative": [
+        "7",
+        0
+      ],
+      "latent_image": [
+        "5",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "K采样器"
+    }
+  },
+  "9": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "8",
+        0
+      ],
+      "vae": [
+        "4",
+        2
+      ]
+    },
+    "_meta": {
+      "title": "VAE解码"
+    }
+  },
+  "10": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "9",
+        0
+      ],
+      "filename_prefix": "lumen/idphoto_suit"
+    },
+    "_meta": {
+      "title": "保存图像"
+    }
+  }
+}

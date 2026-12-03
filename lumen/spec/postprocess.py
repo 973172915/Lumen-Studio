@@ -62,6 +62,7 @@ def run_idphoto(
             "detector": detector,
             "head_bbox": list(head),
             "crop_box": list(plan.box),
+            "face_out": list(plan.face_out),
             "compliance": report.as_dict(),
         }
 
