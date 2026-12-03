@@ -1,11 +1,11 @@
 id: background-swap
 version: 0.3.0
 display: 换背景
-description: 保留人物，把背景换成指定场景（基于背景遮罩重绘）
+description: 自动抠图 + 背景重绘，只需一张照片，不用手涂遮罩
 
 requires:
   models: [sd15/sd-v1-5-inpainting.ckpt]
-  mask: true
+  custom_nodes: [LumenMatte]
   min_vram_gb: 4
 
 estimate:
@@ -15,15 +15,15 @@ estimate:
 params:
   scene:
     type: enum
-    values: [studio, beach, street, forest, office]
-    default: beach
-    hint: 目标场景；对应一套背景提示词
+    values: [studio, white, beach, street, forest, office]
+    default: studio
+    hint: 目标场景；white = 白底/证件照风
   denoise:
     type: float
     min: 0.8
     max: 1.0
     default: 1.0
-    hint: 换背景要 1.0，否则旧背景会透出来
+    hint: 换背景必须 1.0，否则旧背景会透出来
   steps:
     type: int
     min: 8
@@ -38,10 +38,10 @@ params:
     type: int
     min: 0
     max: 64
-    default: 8
-    hint: 遮罩外扩；换背景建议小一点，别吃到人脸
+    default: 4
+    hint: 自动遮罩已经较准，扩太多会吃到人脸
 
-graph: graphs/portrait_inpaint.v0.2.0.json
+graph: graphs/background_swap.v0.3.0.json
 
 output:
   max_side: 2048

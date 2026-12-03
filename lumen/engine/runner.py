@@ -21,6 +21,7 @@ INPAINT_NEGATIVE = "text, watermark, logo, letters, white, gray, blank, flat, pa
 # 换背景：场景 -> 背景提示词（提示词要"具体名词"，抽象词会出色块）
 SCENE_PROMPTS: dict[str, str] = {
     "studio": "clean light-gray studio backdrop, soft gradient sweep, even lighting, no objects",
+    "white": "clean pure white studio background, soft shadow under chin, even lighting, no objects",
     "beach": "sunny beach background, ocean horizon, soft warm light, shallow depth of field",
     "street": "blurred city street at dusk, warm bokeh lights, urban background, shallow depth of field",
     "forest": "green forest background, dappled sunlight, soft bokeh leaves",
