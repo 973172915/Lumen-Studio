@@ -1,0 +1,58 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": { "image": "face.png" },
+    "_meta": { "title": "加载图像" }
+  },
+  "2": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": { "ckpt_name": "sd15/v1-5-pruned-emaonly.safetensors" },
+    "_meta": { "title": "Checkpoint加载器（简易）" }
+  },
+  "3": {
+    "class_type": "VAEEncode",
+    "inputs": { "pixels": ["1", 0], "vae": ["2", 2] }
+  },
+  "4": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "detailed face, natural skin texture, sharp eyes, professional portrait photo, photorealistic, fine pores",
+      "clip": ["2", 1]
+    },
+    "_meta": { "title": "positive" }
+  },
+  "5": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "blurry, plastic skin, over-smoothed, deformed, extra eyes, text, watermark, low quality",
+      "clip": ["2", 1]
+    },
+    "_meta": { "title": "negative" }
+  },
+  "6": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 12345,
+      "steps": 14,
+      "cfg": 5.5,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 0.32,
+      "model": ["2", 0],
+      "positive": ["4", 0],
+      "negative": ["5", 0],
+      "latent_image": ["3", 0]
+    },
+    "_meta": { "title": "K采样器" }
+  },
+  "7": {
+    "class_type": "VAEDecode",
+    "inputs": { "samples": ["6", 0], "vae": ["2", 2] },
+    "_meta": { "title": "VAE解码" }
+  },
+  "8": {
+    "class_type": "SaveImage",
+    "inputs": { "images": ["7", 0], "filename_prefix": "lumen/face_refine" },
+    "_meta": { "title": "保存图像" }
+  }
+}
