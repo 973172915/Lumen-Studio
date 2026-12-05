@@ -85,8 +85,14 @@ def cmd_run(args) -> int:
         return 0
 
     print(f"失败   : [{trace.error_class}] {trace.error}")
+    if trace.error_class == "input_rejected":
+        gate = (trace.artifacts or {}).get("preflight") or {}
+        if gate.get("reason"):
+            print(f"建议   : {gate['reason']}")
+            for f in gate.get("findings", []):
+                print(f"   {'OK ' if f['passed'] else '!! '}{f['name']}: {f['detail']}")
     print(f"trace  : {trace_path}")
-    return 1
+    return 2 if trace.error_class == "input_rejected" else 1
 
 
 def cmd_serve(args) -> int:

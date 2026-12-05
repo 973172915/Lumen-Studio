@@ -7,6 +7,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from ..errors import InputRejected
 from .comfy_client import ComfyClient
 from .schema import resolve
 
@@ -152,9 +153,29 @@ def patch_graph(
     return out_node
 
 
+def preflight(workflow, image: Path):
+    """输入准入检查（有 preflight 配置的工作流才做）。"""
+    cfg = workflow.preflight or {}
+    if not cfg:
+        return None
+    if cfg.get("type") != "idphoto":
+        raise ValueError(f"未知准入检查类型 {cfg.get('type')!r}")
+    from ..spec.preflight import check_input
+
+    lo, hi = cfg.get("face_ratio", [0.25, 0.65])
+    return check_input(
+        image,
+        face_ratio=(float(lo), float(hi)),
+        max_faces=int(cfg.get("max_faces", 1)),
+        min_face_px=int(cfg.get("min_face_px", 60)),
+    )
+
+
 def _classify(exc: Exception) -> str:
     """把异常归到一个可统计的类别里——线上排查全靠这个字段。"""
     msg = f"{type(exc).__name__}: {exc}"
+    if isinstance(exc, InputRejected):
+        return "input_rejected"
     if isinstance(exc, FileNotFoundError):
         return "config_error"
     if "Unavailable" in msg or "不可用" in msg:
@@ -313,6 +334,15 @@ def run(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     try:
+        # ① 准入检查：不合格的图在这里就停，不进 ComfyUI
+        t = time.perf_counter()
+        gate = preflight(workflow, Path(image))
+        if gate is not None:
+            trace.artifacts = {"preflight": gate.as_dict()}
+            trace.stage("preflight", (time.perf_counter() - t) * 1000, passed=gate.passed)
+            if not gate.passed:
+                raise InputRejected(gate.reason, gate.as_dict())
+
         graph = json.loads(workflow.graph.read_text(encoding="utf-8"))
 
         t = time.perf_counter()

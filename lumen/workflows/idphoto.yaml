@@ -8,6 +8,13 @@ requires:
   custom_nodes: [LumenMatte]
   min_vram_gb: 0
 
+# 跑图前的准入检查：不合格的照片直接拒绝，说明原因
+preflight:
+  type: idphoto
+  face_ratio: [0.25, 0.65]
+  max_faces: 1
+  min_face_px: 60
+
 estimate:
   seconds: 6
   vram_gb: 0

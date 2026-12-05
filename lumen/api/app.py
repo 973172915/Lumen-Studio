@@ -119,6 +119,13 @@ def create_app(
         if workflow.requires.get("mask") and mask is None:
             raise HTTPException(400, f"工作流 {workflow.ref} 需要遮罩（mask 字段）")
 
+        # 准入检查：不合格的图立刻拒绝，不让它排队等 80 秒
+        from ..engine.runner import preflight
+
+        gate = preflight(workflow, image)
+        if gate is not None and not gate.passed:
+            raise HTTPException(400, f"照片不合格：{gate.reason}")
+
         job_id = worker.submit(JobRequest(
             workflow_id=workflow.id, image=image, mask=mask,
             params=body.params, seed=body.seed,

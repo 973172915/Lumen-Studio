@@ -30,6 +30,7 @@ class Workflow:
     output: dict = field(default_factory=dict)
     postprocess: dict = field(default_factory=dict)
     preprocess: dict = field(default_factory=dict)
+    preflight: dict = field(default_factory=dict)
 
     @property
     def ref(self) -> str:
@@ -94,4 +95,5 @@ def load_workflow(path: Path) -> Workflow:
         output=dict(raw.get("output") or {}),
         postprocess=dict(raw.get("postprocess") or {}),
         preprocess=dict(raw.get("preprocess") or {}),
+        preflight=dict(raw.get("preflight") or {}),
     )
