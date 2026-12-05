@@ -275,17 +275,20 @@ function pollAll(jobs) {
 }
 
 function renderCard(job, files, label) {
-  const pick = (files || []).find(f => f.startsWith('idphoto_') && f.endsWith('.jpg'))
+  // 优先展示最终成品：换脸后 > 证件照 jpg > 其他 jpg > 生成图 png
+  const pick = (files || []).find(f => f.endsWith('_faceswap.png'))
+            || (files || []).find(f => f.startsWith('idphoto_') && f.endsWith('.jpg'))
             || (files || []).find(f => /\.(jpg|jpeg)$/i.test(f))
-            || (files || []).find(f => f.endsWith('.png'));
+            || (files || []).find(f => /\.png$/i.test(f) && !/_bodymask|_filled|_faceswap/.test(f));
   const rep = job.trace?.artifacts?.compliance;
   const score = rep ? `<span class="score" style="color:${rep.passed ? 'var(--ok)' : 'var(--warn)'}">${rep.score} 分</span>` : '';
   const findings = (rep?.findings || []).map(f =>
     `<div class="finding">${f.passed ? '✓' : '✗'} ${f.name}</div>`).join('');
   const el = document.createElement('div');
   el.className = 'thumb';
+  const errText = job.error ? `[${job.error_class || 'error'}] ${job.error}` : '无产物';
   el.innerHTML = `
-    ${pick ? `<img src="/api/jobs/${job.id}/files/${pick}?t=${Date.now()}">` : '<div class="muted">无图</div>'}
+    ${pick ? `<img src="/api/jobs/${job.id}/files/${pick}?t=${Date.now()}">` : `<div class="muted">${errText}</div>`}
     <div class="cap">${label || job.workflow} · ${score}</div>
     ${findings}`;
   $('thumbs').appendChild(el);
