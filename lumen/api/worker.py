@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import queue
+import shutil
 import threading
 import time
 from dataclasses import dataclass, field
@@ -102,7 +103,22 @@ class Worker:
                 )
                 artifacts = {"image": str(dest)} if dest else {}
                 artifacts.update(getattr(trace, "artifacts", {}) or {})
-                trace_path = trace.save(self.out_dir / job_id / "trace.json")
+
+                # 把后处理产物（证件照 jpg、相纸、报告）拷进作业目录，
+                # 这样网页能直接列出/展示成品，而不是只看到中间图
+                job_dir = self.out_dir / job_id
+                job_dir.mkdir(parents=True, exist_ok=True)
+                for value in list(artifacts.values()):
+                    if not isinstance(value, str):
+                        continue
+                    src = Path(value)
+                    if src.is_file() and src.parent != job_dir:
+                        try:
+                            shutil.copy2(src, job_dir / src.name)
+                        except OSError:
+                            log.warning("拷贝产物失败：%s", src)
+
+                trace_path = trace.save(job_dir / "trace.json")
                 artifacts["trace"] = str(trace_path)
                 self.store.update(
                     job_id,

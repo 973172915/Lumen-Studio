@@ -220,16 +220,28 @@ function render(job, files) {
   b.className = 'badge ' + (job.status === 'succeeded' ? 'b-ok' : 'b-bad');
   b.textContent = job.status;
 
-  const png = (files || []).find(f => f.endsWith('.png'));
-  $('out-img').style.display = png ? 'block' : 'none';
-  if (png) $('out-img').src = `/api/jobs/${job.id}/files/${png}?t=${Date.now()}`;
+  // 优先展示成品（证件照 jpg），没有才退回中间 png
+  const pick = (files || []).find(f => f.startsWith('idphoto_') && f.endsWith('.jpg'))
+            || (files || []).find(f => /\.(jpg|jpeg)$/i.test(f))
+            || (files || []).find(f => f.endsWith('.png'));
+  $('out-img').style.display = pick ? 'block' : 'none';
+  if (pick) $('out-img').src = `/api/jobs/${job.id}/files/${pick}?t=${Date.now()}`;
 
   const tb = $('stages').querySelector('tbody');
   tb.innerHTML = (job.trace?.stages || []).map(s =>
     `<tr><td>${s.name}</td><td>${fmt(s.ms/1000, 2)}s</td></tr>`).join('')
     || '<tr><td colspan="2" class="muted">无</td></tr>';
 
-  $('err').textContent = job.error ? `[${job.error_class || 'error'}] ${job.error}` : '';
+  const rep = job.trace && job.trace.artifacts && job.trace.artifacts.compliance;
+  if (rep) {
+    const color = rep.passed ? 'var(--ok)' : 'var(--warn)';
+    $('err').innerHTML = `<span style="color:${color}">合规 ${rep.score} 分（${rep.passed ? '通过' : '未通过'}）</span>`;
+    const detail = (rep.findings || []).map(f =>
+      `<div class="muted" style="font-size:12px">${f.passed ? '✓' : '✗'} ${f.name}：${f.detail}</div>`).join('');
+    $('err').innerHTML += detail;
+  } else {
+    $('err').textContent = job.error ? `[${job.error_class || 'error'}] ${job.error}` : '';
+  }
 }
 
 async function loadHistory() {
