@@ -17,13 +17,13 @@ params:
     type: float
     min: 0.4
     max: 1.0
-    default: 0.8
+    default: 0.6
     hint: LoRA 强度；0.8 通常够，1.0 容易过火
   denoise:
     type: float
     min: 0.35
     max: 0.8
-    default: 0.55
+    default: 0.45
     hint: 越低越像本人，越高越像杂志图
   steps:
     type: int
