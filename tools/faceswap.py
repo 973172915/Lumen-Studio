@@ -44,6 +44,24 @@ def load_swapper(path: str | None = None):
     return session
 
 
+def load_emap(model_path: str | Path) -> np.ndarray:
+    """从 inswapper 模型里取出内置的 emap 矩阵（512x512）。
+
+    insightface 的官方推理是：
+        latent = normed_embedding @ emap
+        latent /= ||latent||
+    少了这一步，身份信息进不去，换脸结果和本人相似度只有 0.0x。
+    """
+    import onnx
+    from onnx import numpy_helper
+
+    model = onnx.load(str(model_path))
+    for init in reversed(model.graph.initializer):
+        if list(init.dims) == [512, 512]:
+            return numpy_helper.to_array(init).astype(np.float32)
+    raise RuntimeError("模型里找不到 512x512 的 emap 初始化器")
+
+
 def load_app(det_size: int = 640):
     from insightface.app import FaceAnalysis
 
@@ -67,7 +85,7 @@ def soft_mask(size: int = 128, blur: float = 4.0) -> np.ndarray:
     return mask
 
 
-def swap(image_bgr: np.ndarray, source_image_bgr: np.ndarray, app, session, *, color_match_on: bool = True):
+def swap(image_bgr: np.ndarray, source_image_bgr: np.ndarray, app, session, emap=None, *, color_match_on: bool = True):
     """返回 (换脸后的 BGR 图, 目标脸 bbox)。只替换检测到的最大的目标脸。"""
     from insightface.utils import face_align
 
@@ -87,6 +105,10 @@ def swap(image_bgr: np.ndarray, source_image_bgr: np.ndarray, app, session, *, c
     blob = aimg.astype(np.float32) / 255.0
     blob = blob.transpose(2, 0, 1)[None]                     # 1,3,128,128
     latent = source_face.normed_embedding.reshape(1, -1)     # 1,512
+    if emap is not None:
+        latent = latent @ emap
+        latent = latent / (np.linalg.norm(latent) + 1e-9)
+
 
     pred = session.run(None, {"target": blob, "source": latent})[0]
     if pred.ndim == 4:                                       # (1,3,128,128)
@@ -189,6 +211,79 @@ def refine_face(
     return canvas
 
 
+GFPGAN_CANDIDATES = [
+    r"F:\Comfy-Desktop\ComfyUI-Shared\models\gfpgan\GFPGANv1.4.pth",
+    r"F:\Comfy-Desktop\ComfyUI-Installs\ComfyUI\ComfyUI\models\gfpgan\GFPGANv1.4.pth",
+]
+
+
+def refine_face_gfpgan(
+    image_bgr: np.ndarray,
+    bbox,
+    *,
+    upscale: int = 1,
+    weight: float = 0.7,
+    margin: float = 0.30,
+    size: int = 512,
+) -> np.ndarray:
+    """GFPGAN 修复：传入已裁剪对齐的人脸，paste_back=False，避免下载 facexlib 检测/分割模型。"""
+    # 猴子补丁：屏蔽 facexlib 构造时自动下载检测/分割模型。
+    # 下载发生在 FaceRestoreHelper.__init__ 里直接调用的模块级函数上，
+    # 所以要替换 facexlib.utils.face_restoration_helper 命名空间里的函数。
+    try:
+        import facexlib.utils.face_restoration_helper as _frh
+
+        _noop = lambda *a, **k: None
+        _frh.init_detection_model = _noop
+        _frh.init_parsing_model = _noop
+    except Exception as exc:  # pragma: no cover
+        print(f"  [gfpgan] 补丁失败（忽略）：{exc}")
+
+    from gfpgan import GFPGANer
+
+    model = next((Path(p) for p in GFPGAN_CANDIDATES if Path(p).exists()), None)
+    if model is None:
+        print("  [gfpgan] 找不到 GFPGANv1.4.pth，跳过")
+        return image_bgr
+
+    h, w = image_bgr.shape[:2]
+    x1, y1, x2, y2 = [int(v) for v in bbox]
+    mx, my = int((x2 - x1) * margin), int((y2 - y1) * margin)
+    cx1, cy1 = max(0, x1 - mx), max(0, y1 - my)
+    cx2, cy2 = min(w, x2 + mx), min(h, y2 + my)
+    crop = image_bgr[cy1:cy2, cx1:cx2]
+    if crop.size == 0:
+        return image_bgr
+
+    ch, cw = crop.shape[:2]
+    scale = size / min(ch, cw)
+    big = cv2.resize(crop, (max(8, int(cw * scale)), max(8, int(ch * scale))),
+                     interpolation=cv2.INTER_LANCZOS4)
+
+    restorer = GFPGANer(model_path=str(model), upscale=1, arch="clean",
+                        channel_multiplier=2, bg_upsampler=None)
+    # has_aligned=True + paste_back=False：只用修复网络，不触发检测/分割模型下载
+    _, restored_faces, _ = restorer.enhance(
+        big, has_aligned=True, only_center_face=False, paste_back=False, weight=weight,
+    )
+    if not restored_faces:
+        print("  [gfpgan] 未返回修复结果，跳过")
+        return image_bgr
+
+    fixed = cv2.resize(restored_faces[0], (cw, ch), interpolation=cv2.INTER_LANCZOS4)
+
+    mask = np.zeros((ch, cw), np.float32)
+    cv2.ellipse(mask, (cw // 2, int(ch * 0.52)), (int(cw * 0.40), int(ch * 0.44)), 0, 0, 360, 1.0, -1)
+    mask = cv2.GaussianBlur(mask, (0, 0), max(2.0, cw * 0.05))[..., None]
+
+    canvas = image_bgr.copy()
+    region = canvas[cy1:cy2, cx1:cx2].astype(np.float32)
+    blended = fixed.astype(np.float32) * mask + region * (1 - mask)
+    canvas[cy1:cy2, cx1:cx2] = np.clip(blended, 0, 255).astype(np.uint8)
+    print(f"  [gfpgan] 修复人脸 {cw}x{ch}（weight={weight}）")
+    return canvas
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description='insightface + inswapper face swap')
     p.add_argument('--source', required=True, help='照片：提供脸')
@@ -197,6 +292,8 @@ def main() -> int:
     p.add_argument('--model', default=None)
     p.add_argument('--no-color-match', action='store_true')
     p.add_argument('--refine', action='store_true', help='换脸后用 SD 局部重绘修细节')
+    p.add_argument('--gfpgan', action='store_true', help='换脸后用 GFPGAN 修复')
+    p.add_argument('--gfpgan-weight', type=float, default=0.7)
     p.add_argument('--denoise', type=float, default=0.32)
     p.add_argument('--steps', type=int, default=14)
     args = p.parse_args()
@@ -207,14 +304,19 @@ def main() -> int:
             return 2
 
     session = load_swapper(args.model)
+    emap = load_emap(next(p for p in INSWAPPER_CANDIDATES if Path(p).exists()))
+    print(f'emap: {emap.shape}')
     app = load_app()
 
     source = cv2.imdecode(np.fromfile(args.source, dtype=np.uint8), cv2.IMREAD_COLOR)
     target = cv2.imdecode(np.fromfile(args.target, dtype=np.uint8), cv2.IMREAD_COLOR)
     print(f'源图 {source.shape[1]}x{source.shape[0]}  目标图 {target.shape[1]}x{target.shape[0]}')
 
-    result, bbox = swap(target, source, app, session, color_match_on=not args.no_color_match)
-    if args.refine:
+    result, bbox = swap(target, source, app, session, emap, color_match_on=not args.no_color_match)
+    if args.gfpgan:
+        print('GFPGAN 修复中 ...')
+        result = refine_face_gfpgan(result, bbox, weight=args.gfpgan_weight)
+    elif args.refine:
         print(f'修脸中 denoise={args.denoise} steps={args.steps} ...')
         result = refine_face(result, bbox, denoise=args.denoise, steps=args.steps)
 
