@@ -24,6 +24,7 @@ class Workflow:
     version: str
     display: str
     graph: Path
+    description: str = ""
     params: dict[str, ParamSpec] = field(default_factory=dict)
     requires: dict = field(default_factory=dict)
     estimate: dict = field(default_factory=dict)
@@ -89,6 +90,7 @@ def load_workflow(path: Path) -> Workflow:
         version=str(raw["version"]),
         display=str(raw.get("display", raw["id"])),
         graph=graph,
+        description=str(raw.get("description", "")),
         params=params,
         requires=dict(raw.get("requires") or {}),
         estimate=dict(raw.get("estimate") or {}),

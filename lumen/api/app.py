@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
@@ -77,6 +77,7 @@ def create_app(
                 "id": wf.id,
                 "version": wf.version,
                 "display": wf.display,
+                "description": wf.description,
                 "estimate": wf.estimate,
                 "requires": wf.requires,
                 "params": {
@@ -89,6 +90,44 @@ def create_app(
                 },
             })
         return {"workflows": items}
+
+    # ---------- 上传 ----------
+
+    @app.post("/api/upload")
+    async def upload(file: UploadFile = File(...)) -> dict:
+        """上传一张照片，返回服务器上的相对路径（直接填进作业的 image 字段）。"""
+        import time as _time
+
+        ext = Path(file.filename or "").suffix.lower()
+        if ext not in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}:
+            raise HTTPException(400, f"只支持 png/jpg/jpeg/webp/bmp，收到 {ext or '无扩展名'}")
+
+        upload_dir = Path("out/_in/uploads")
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        safe = Path(file.filename).name.replace(" ", "_")
+        name = f"{_time.strftime('%Y%m%d-%H%M%S')}_{safe}"
+        dest = upload_dir / name
+        dest.write_bytes(await file.read())
+
+        if dest.stat().st_size == 0:
+            dest.unlink(missing_ok=True)
+            raise HTTPException(400, "文件是空的")
+
+        return {
+            "path": str(dest).replace("\\", "\\"),
+            "name": name,
+            "size": dest.stat().st_size,
+        }
+
+    @app.get("/files/{name}")
+    def uploaded_file(name: str) -> FileResponse:
+        """查看已上传的图片（前端上传后做预览用）。"""
+        if "/" in name or "\\" in name or name.startswith(".."):
+            raise HTTPException(400, "非法文件名")
+        path = Path("out/_in/uploads") / name
+        if not path.exists():
+            raise HTTPException(404, f"文件不存在：{name}")
+        return FileResponse(path)
 
     # ---------- 作业 ----------
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>lumen · AI 修图工作流</title>
+<title>lumen 写真馆</title>
 <style>
   :root {
     --bg:#0e1116; --card:#171b22; --line:#262c36; --fg:#e6e9ef; --dim:#9aa4b2;
@@ -12,22 +12,20 @@
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--fg);
          font:15px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
-  .wrap { max-width:1180px; margin:0 auto; padding:28px 20px 60px; }
+  .wrap { max-width:1200px; margin:0 auto; padding:26px 20px 60px; }
   header { display:flex; align-items:baseline; gap:12px; margin-bottom:4px; }
   h1 { font-size:22px; margin:0; letter-spacing:-.3px; }
-  .sub { color:var(--dim); font-size:13px; margin-bottom:22px; }
-  .grid { display:grid; grid-template-columns:380px 1fr; gap:16px; }
-  @media (max-width:900px){ .grid{ grid-template-columns:1fr; } }
+  .sub { color:var(--dim); font-size:13px; margin-bottom:20px; }
+  .grid { display:grid; grid-template-columns:390px 1fr; gap:16px; }
+  @media (max-width:920px){ .grid{ grid-template-columns:1fr; } }
   .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; }
   label { display:block; font-size:11px; color:var(--dim); margin:14px 0 5px;
           text-transform:uppercase; letter-spacing:.5px; }
   label:first-child { margin-top:0; }
-  input, select, textarea {
-    width:100%; background:#0b0e13; color:var(--fg); border:1px solid var(--line);
-    border-radius:9px; padding:9px 11px; font:inherit;
-  }
+  input, select { width:100%; background:#0b0e13; color:var(--fg); border:1px solid var(--line);
+                  border-radius:9px; padding:9px 11px; font:inherit; }
   input[type=range] { padding:0; accent-color:var(--accent); }
-  .row { display:flex; gap:10px; }
+  .row { display:flex; gap:10px; align-items:center; }
   .hint { color:var(--dim); font-size:12px; margin-top:4px; }
   .val { float:right; color:var(--accent); font-variant-numeric:tabular-nums; }
   button { background:var(--accent); color:#0b0e13; border:0; border-radius:9px;
@@ -38,61 +36,79 @@
   .badge { display:inline-block; padding:1px 9px; border-radius:999px; font-size:12px; font-weight:600; }
   .b-pending{background:#2a3140;color:var(--dim)} .b-running{background:rgba(122,162,255,.18);color:var(--accent)}
   .b-ok{background:rgba(61,220,151,.15);color:var(--ok)} .b-bad{background:rgba(255,107,107,.15);color:var(--bad)}
-  img.result { width:100%; border-radius:10px; border:1px solid var(--line); }
-  table { width:100%; border-collapse:collapse; margin-top:10px; font-size:13px; }
-  th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
-  th { color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.4px; }
+  .dropzone { border:1.5px dashed #38404d; border-radius:12px; padding:22px 12px; text-align:center;
+              cursor:pointer; transition:.15s; }
+  .dropzone:hover, .dropzone.over { border-color:var(--accent); background:rgba(122,162,255,.06); }
+  .link { color:var(--accent); }
+  .thumbs { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:14px; margin-top:6px; }
+  .thumb { background:#0b0e13; border:1px solid var(--line); border-radius:12px; padding:10px; }
+  .thumb img { width:100%; border-radius:8px; display:block; }
+  .thumb .cap { font-size:12px; color:var(--dim); margin-top:8px; }
+  .thumb .score { font-weight:700; }
+  .finding { font-size:11.5px; color:var(--dim); }
   code { background:#0b0e13; padding:1px 6px; border-radius:5px; font-size:12.5px; }
-  .history { max-height:220px; overflow:auto; margin-top:8px; }
+  .history { max-height:180px; overflow:auto; margin-top:8px; }
   .history div { padding:6px 8px; border-radius:8px; cursor:pointer; font-size:13px; }
   .history div:hover { background:#1e242e; }
   .muted { color:var(--dim); font-size:12.5px; }
-  .empty { color:var(--dim); text-align:center; padding:60px 0; }
+  .empty { color:var(--dim); text-align:center; padding:70px 0; }
+  table { width:100%; border-collapse:collapse; margin-top:10px; font-size:13px; }
+  th,td { text-align:left; padding:5px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-size:11px; text-transform:uppercase; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header><h1>lumen</h1><span class="muted">AI 修图工作流引擎</span></header>
-  <div class="sub">选功能 → 调参数 → 提交 → 看结果和耗时。参数面板由 manifest 自动生成。</div>
+  <header><h1>lumen 写真馆</h1><span class="muted">AI 证件照 / 人像美化引擎</span></header>
+  <div class="sub">上传照片 → 选场景 → 出片 + 合规报告。参数面板由 manifest 自动生成。</div>
 
   <div class="grid">
-    <!-- 左：提交 -->
     <div class="card">
-      <label>功能</label>
+      <label>上传照片</label>
+      <div class="dropzone" id="drop">
+        <div>拖拽照片到这里，或 <span class="link">点击选择</span></div>
+        <div class="muted" style="font-size:12px;margin-top:4px">png / jpg / webp</div>
+      </div>
+      <input type="file" id="file" accept="image/*" hidden>
+      <div id="preview" style="display:none;margin-top:10px">
+        <img id="preview-img" style="width:100%;border-radius:10px;border:1px solid var(--line)">
+        <div class="muted" id="preview-name"></div>
+      </div>
+
+      <label>图片路径</label>
+      <input id="image" placeholder="上传后自动填充" value="out\_in\portrait_536.png">
+
+      <label>场景</label>
       <select id="workflow"></select>
       <div class="hint" id="wf-desc"></div>
 
-      <label>图片路径（服务器本地）</label>
-      <input id="image" placeholder="out\_in\portrait.jpg" value="out\_in\portrait.jpg">
-
-      <div id="mask-wrap" style="display:none">
-        <label>遮罩路径（白=要重绘）</label>
-        <input id="mask" placeholder="out\_in\wm_mask_tight.png">
-        <div class="hint">用 <code>python tools\make_mask.py 源图.png 遮罩.png --bottom 0.16</code> 生成</div>
-      </div>
-
       <div id="params"></div>
 
-      <div class="row" style="margin-top:18px">
+      <div id="batch-wrap" style="display:none;margin-top:12px">
+        <label style="margin-bottom:2px">批量</label>
+        <label style="text-transform:none;letter-spacing:0;color:var(--fg);font-size:13px;display:flex;gap:8px;align-items:center;margin:0">
+          <input type="checkbox" id="batch" style="width:auto"> 一次出白 / 蓝 / 红 三张
+        </label>
+      </div>
+
+      <div class="row" style="margin-top:16px">
         <button id="submit">开始处理</button>
         <button id="curl" class="ghost">复制 curl</button>
       </div>
       <div class="status" id="status">待提交</div>
-      <div class="muted" id="estimate"></div>
 
-      <label style="margin-top:22px">历史</label>
+      <label style="margin-top:20px">历史</label>
       <div class="history" id="history"></div>
     </div>
 
-    <!-- 右：结果 -->
-    <div class="card" id="result-card">
+    <div class="card">
       <div class="empty" id="empty">还没有结果</div>
       <div id="result" style="display:none">
-        <div class="row" style="justify-content:space-between;align-items:center">
-          <div><span id="job-id" class="muted"></span></div>
-          <div><span id="job-badge" class="badge b-pending"></span></div>
+        <div class="row" style="justify-content:space-between">
+          <span class="muted" id="job-id"></span>
+          <span id="job-badge" class="badge b-pending"></span>
         </div>
-        <div style="margin-top:12px"><img id="out-img" class="result" alt="result"></div>
+        <div class="thumbs" id="thumbs"></div>
         <table id="stages"><thead><tr><th>阶段</th><th>耗时</th></tr></thead><tbody></tbody></table>
         <div class="muted" id="err" style="margin-top:8px"></div>
       </div>
@@ -104,16 +120,14 @@
 const $ = (id) => document.getElementById(id);
 let WORKFLOWS = [];
 let current = null;
-let timer = null;
 
 const fmt = (n, d=2) => (n === null || n === undefined) ? '—' : Number(n).toFixed(d);
 
 async function boot() {
   const r = await fetch('/api/workflows');
-  if (!r.ok) { $('status').textContent = '加载工作流失败'; return; }
   WORKFLOWS = (await r.json()).workflows;
   const sel = $('workflow');
-  sel.innerHTML = WORKFLOWS.map(w => `<option value="${w.id}">${w.display}（${w.id}@${w.version}）</option>`).join('');
+  sel.innerHTML = WORKFLOWS.map(w => `<option value="${w.id}">${w.display}</option>`).join('');
   sel.onchange = () => renderWorkflow(sel.value);
   renderWorkflow(WORKFLOWS[0]?.id);
   loadHistory();
@@ -122,9 +136,8 @@ async function boot() {
 function renderWorkflow(id) {
   current = WORKFLOWS.find(w => w.id === id);
   if (!current) return;
-  $('wf-desc').textContent = `预计 ${current.estimate?.seconds ?? '?'} 秒 · 需要模型：${(current.requires?.models || []).join(', ')}`;
-  $('estimate').textContent = '';
-  $('mask-wrap').style.display = current.requires?.mask ? 'block' : 'none';
+  $('wf-desc').textContent = `${current.description || ''} · 预计 ${current.estimate?.seconds ?? '?'} 秒`;
+  $('batch-wrap').style.display = current.params.bg ? 'block' : 'none';
 
   const box = $('params');
   box.innerHTML = '';
@@ -142,15 +155,14 @@ function renderWorkflow(id) {
       wrap.appendChild(sel);
     } else {
       const input = document.createElement('input');
-      input.type = 'range';
-      input.id = `p-${name}`;
+      input.type = 'range'; input.id = `p-${name}`;
       const min = spec.min ?? 0, max = spec.max ?? 1;
       input.min = min; input.max = max;
       input.step = spec.type === 'int' ? 1 : ((max - min) <= 2 ? 0.01 : 0.05);
       input.value = spec.default ?? min;
       input.oninput = () => { $(`v-${name}`).textContent = input.value; };
       wrap.appendChild(input);
-      $(`v-${name}`) && ($(`v-${name}`).textContent = input.value);
+      requestAnimationFrame(() => { const v = $(`v-${name}`); if (v) v.textContent = input.value; });
     }
     if (spec.hint) {
       const h = document.createElement('div');
@@ -158,11 +170,10 @@ function renderWorkflow(id) {
       wrap.appendChild(h);
     }
     box.appendChild(wrap);
-    requestAnimationFrame(() => { const v = $(`v-${name}`); if (v) v.textContent = $(`p-${name}`).value; });
   }
 }
 
-function collect() {
+function collectParams() {
   const params = {};
   for (const [name, spec] of Object.entries(current.params)) {
     const el = $(`p-${name}`);
@@ -172,97 +183,143 @@ function collect() {
   return params;
 }
 
+function buildBody() {
+  const body = { workflow: current.id, image: $('image').value.trim(), params: collectParams() };
+  return body;
+}
+
+// ---------- 上传 ----------
+async function uploadFile(file) {
+  if (!file) return;
+  $('status').textContent = '上传中…';
+  const fd = new FormData();
+  fd.append('file', file);
+  const r = await fetch('/api/upload', { method: 'POST', body: fd });
+  const data = await r.json();
+  if (!r.ok) { $('status').innerHTML = `<span class="badge b-bad">失败</span> ${data.detail || ''}`; return; }
+  $('image').value = data.path;
+  $('preview').style.display = 'block';
+  $('preview-img').src = `/files/${encodeURIComponent(data.name)}?t=${Date.now()}`;
+  $('preview-name').textContent = `${data.name} · ${(data.size/1024).toFixed(0)} KB`;
+  $('status').textContent = '已上传，可以开始处理';
+}
+
+$('drop').onclick = () => $('file').click();
+$('file').onchange = (e) => uploadFile(e.target.files[0]);
+['dragenter','dragover'].forEach(ev => $('drop').addEventListener(ev, e => {
+  e.preventDefault(); $('drop').classList.add('over');
+}));
+['dragleave','drop'].forEach(ev => $('drop').addEventListener(ev, e => {
+  e.preventDefault(); $('drop').classList.remove('over');
+}));
+$('drop').addEventListener('drop', e => uploadFile(e.dataTransfer.files[0]));
+
+// ---------- 提交 ----------
+async function postJob(body) {
+  const r = await fetch('/api/jobs', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+  });
+  const data = await r.json();
+  return { ok: r.ok, data };
+}
+
 async function submit() {
-  const body = {
-    workflow: current.id,
-    image: $('image').value.trim(),
-    params: collect(),
-  };
-  if (current.requires?.mask) body.mask = $('mask').value.trim();
+  const base = buildBody();
+  if (!base.image) { $('status').textContent = '请先上传照片'; return; }
+
+  const withBatch = $('batch').checked && current.params.bg;
+  const variants = withBatch ? ['white', 'blue', 'red'] : [null];
 
   $('submit').disabled = true;
   $('status').textContent = '提交中…';
-  try {
-    const r = await fetch('/api/jobs', {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
-    });
-    const data = await r.json();
-    if (!r.ok) { $('status').innerHTML = `<span class="badge b-bad">400</span> ${data.detail || ''}`; $('submit').disabled = false; return; }
-    $('status').innerHTML = `已提交 <code>${data.job_id}</code>`;
-    poll(data.job_id);
-  } catch (e) {
-    $('status').textContent = '请求失败：' + e;
-    $('submit').disabled = false;
-  }
-}
-
-function poll(id) {
-  clearInterval(timer);
-  timer = setInterval(async () => {
-    const r = await fetch(`/api/jobs/${id}`);
-    const { job, files } = await r.json();
-    $('status').innerHTML = `状态：<span class="badge b-${job.status === 'succeeded' ? 'ok' : job.status === 'failed' ? 'bad' : 'running'}">${job.status}</span>`;
-    $('estimate').textContent = job.seconds ? `已用 ${fmt(job.seconds,1)}s` : '';
-    if (['succeeded', 'failed'].includes(job.status)) {
-      clearInterval(timer);
-      $('submit').disabled = false;
-      render(job, files);
-      loadHistory();
-    }
-  }, 2000);
-}
-
-function render(job, files) {
+  $('thumbs').innerHTML = '';
   $('empty').style.display = 'none';
   $('result').style.display = 'block';
-  $('job-id').textContent = `${job.id} · ${job.workflow}`;
-  const b = $('job-badge');
-  b.className = 'badge ' + (job.status === 'succeeded' ? 'b-ok' : 'b-bad');
-  b.textContent = job.status;
 
-  // 优先展示成品（证件照 jpg），没有才退回中间 png
+  const jobs = [];
+  for (const v of variants) {
+    const body = JSON.parse(JSON.stringify(base));
+    if (v) body.params.bg = v;
+    const res = await postJob(body);
+    if (!res.ok) {
+      $('status').innerHTML = `<span class="badge b-bad">拒绝</span> ${res.data.detail || ''}`;
+      $('submit').disabled = false;
+      return;
+    }
+    jobs.push({ id: res.data.job_id, label: v || '' });
+  }
+  $('status').textContent = `已提交 ${jobs.length} 个作业，等待出图…`;
+  pollAll(jobs);
+}
+
+function pollAll(jobs) {
+  const timer = setInterval(async () => {
+    let done = 0;
+    for (const job of jobs) {
+      if (job.finished) { done++; continue; }
+      const { job: j, files } = await (await fetch(`/api/jobs/${job.id}`)).json();
+      if (['succeeded', 'failed'].includes(j.status)) {
+        job.finished = true; done++;
+        renderCard(j, files, job.label);
+      }
+    }
+    const anyRunning = jobs.some(j => !j.finished);
+    $('status').textContent = anyRunning ? `处理中…（${done}/${jobs.length} 完成）` : `全部完成（${jobs.length} 张）`;
+    if (!anyRunning) {
+      clearInterval(timer);
+      $('submit').disabled = false;
+      renderStages(jobs);
+      loadHistory();
+    }
+  }, 2500);
+}
+
+function renderCard(job, files, label) {
   const pick = (files || []).find(f => f.startsWith('idphoto_') && f.endsWith('.jpg'))
             || (files || []).find(f => /\.(jpg|jpeg)$/i.test(f))
             || (files || []).find(f => f.endsWith('.png'));
-  $('out-img').style.display = pick ? 'block' : 'none';
-  if (pick) $('out-img').src = `/api/jobs/${job.id}/files/${pick}?t=${Date.now()}`;
+  const rep = job.trace?.artifacts?.compliance;
+  const score = rep ? `<span class="score" style="color:${rep.passed ? 'var(--ok)' : 'var(--warn)'}">${rep.score} 分</span>` : '';
+  const findings = (rep?.findings || []).map(f =>
+    `<div class="finding">${f.passed ? '✓' : '✗'} ${f.name}</div>`).join('');
+  const el = document.createElement('div');
+  el.className = 'thumb';
+  el.innerHTML = `
+    ${pick ? `<img src="/api/jobs/${job.id}/files/${pick}?t=${Date.now()}">` : '<div class="muted">无图</div>'}
+    <div class="cap">${label || job.workflow} · ${score}</div>
+    ${findings}`;
+  $('thumbs').appendChild(el);
+}
 
+function renderStages(jobs) {
   const tb = $('stages').querySelector('tbody');
-  tb.innerHTML = (job.trace?.stages || []).map(s =>
-    `<tr><td>${s.name}</td><td>${fmt(s.ms/1000, 2)}s</td></tr>`).join('')
-    || '<tr><td colspan="2" class="muted">无</td></tr>';
-
-  const rep = job.trace && job.trace.artifacts && job.trace.artifacts.compliance;
-  if (rep) {
-    const color = rep.passed ? 'var(--ok)' : 'var(--warn)';
-    $('err').innerHTML = `<span style="color:${color}">合规 ${rep.score} 分（${rep.passed ? '通过' : '未通过'}）</span>`;
-    const detail = (rep.findings || []).map(f =>
-      `<div class="muted" style="font-size:12px">${f.passed ? '✓' : '✗'} ${f.name}：${f.detail}</div>`).join('');
-    $('err').innerHTML += detail;
-  } else {
-    $('err').textContent = job.error ? `[${job.error_class || 'error'}] ${job.error}` : '';
-  }
+  tb.innerHTML = jobs.map(j =>
+    `<tr><td>${j.label || 'default'}</td><td>${j.id}</td></tr>`).join('');
 }
 
 async function loadHistory() {
-  const r = await fetch('/api/jobs?limit=20');
-  const { jobs } = await r.json();
+  const { jobs } = await (await fetch('/api/jobs?limit=15')).json();
   $('history').innerHTML = jobs.map(j =>
-    `<div data-id="${j.id}">${j.id} · ${j.workflow} · <span class="muted">${j.status}${j.seconds ? ' · ' + fmt(j.seconds,1) + 's' : ''}</span></div>`
+    `<div data-id="${j.id}">${j.id.slice(-10)} · ${j.workflow} · <span class="muted">${j.status}${j.seconds ? ' · ' + fmt(j.seconds,0) + 's' : ''}</span></div>`
   ).join('') || '<div class="muted">暂无</div>';
   $('history').querySelectorAll('div[data-id]').forEach(el => {
     el.onclick = async () => {
       const { job, files } = await (await fetch(`/api/jobs/${el.dataset.id}`)).json();
-      render(job, files);
+      $('empty').style.display = 'none';
+      $('result').style.display = 'block';
+      $('job-id').textContent = job.id;
+      $('thumbs').innerHTML = '';
+      renderCard(job, files, '');
+      $('stages').querySelector('tbody').innerHTML = '';
+      const rep = job.trace?.artifacts?.compliance;
+      $('err').innerHTML = rep ? `合规 ${rep.score} 分（${rep.passed ? '通过' : '未通过'}）` : (job.error || '');
     };
   });
 }
 
 $('submit').onclick = submit;
 $('curl').onclick = async () => {
-  const body = { workflow: current.id, image: $('image').value.trim(), params: collect() };
-  if (current.requires?.mask) body.mask = $('mask').value.trim();
-  const cmd = `curl -X POST http://127.0.0.1:8077/api/jobs -H "Content-Type: application/json" -d '${JSON.stringify(body)}'`;
+  const cmd = `curl -X POST http://127.0.0.1:8077/api/jobs -H "Content-Type: application/json" -d '${JSON.stringify(buildBody())}'`;
   await navigator.clipboard.writeText(cmd).catch(() => {});
   $('status').textContent = 'curl 已复制';
 };
