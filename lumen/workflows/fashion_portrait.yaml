@@ -1,0 +1,42 @@
+id: fashion-portrait
+version: 0.1.0
+display: 时尚写真
+description: 用自训 LoRA 把普通照片转成时尚杂志风格（保脸 + 上风格）
+
+requires:
+  models: [sd15/v1-5-pruned-emaonly.safetensors]
+  loras: [fashion_style_v1.safetensors]
+  min_vram_gb: 4
+
+estimate:
+  seconds: 90
+  vram_gb: 4
+
+params:
+  style_strength:
+    type: float
+    min: 0.4
+    max: 1.0
+    default: 0.8
+    hint: LoRA 强度；0.8 通常够，1.0 容易过火
+  denoise:
+    type: float
+    min: 0.35
+    max: 0.8
+    default: 0.55
+    hint: 越低越像本人，越高越像杂志图
+  steps:
+    type: int
+    min: 8
+    max: 40
+    default: 16
+  cfg:
+    type: float
+    min: 1.0
+    max: 12.0
+    default: 6.5
+
+graph: graphs/fashion_portrait.v0.1.0.json
+
+output:
+  format: png

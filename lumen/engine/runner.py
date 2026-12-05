@@ -95,6 +95,7 @@ def patch_graph(
     mask_name: str | None = None,
     grow_mask: int | None = None,
     matte_bg: str | None = None,
+    lora_strength: float | None = None,
 ) -> str:
     """按 class_type / 标题打补丁，返回 SaveImage 的节点 id。
 
@@ -146,6 +147,11 @@ def patch_graph(
     matte_node = _find(graph, "LumenMatte")
     if matte_node is not None and matte_bg:
         graph[matte_node]["inputs"]["bg_color"] = matte_bg
+
+    if lora_strength is not None:
+        for nid, node in graph.items():
+            if node.get("class_type") == "LoraLoader":
+                node["inputs"]["strength_model"] = float(lora_strength)
 
     out_node = _find(graph, "SaveImage")
     if out_node is None:
@@ -382,6 +388,7 @@ def run(
             mask_name=mask_name,
             grow_mask=params.get("grow_mask"),
             matte_bg=params.get("bg"),
+            lora_strength=params.get("style_strength"),
         )
 
         t = time.perf_counter()
