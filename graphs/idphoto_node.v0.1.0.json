@@ -1,0 +1,33 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": { "image": "portrait.png" },
+    "_meta": { "title": "加载图像" }
+  },
+  "2": {
+    "class_type": "LumenMatte",
+    "inputs": {
+      "image": ["1", 0],
+      "model": "isnet-general-use",
+      "alpha_matting": "enable",
+      "mask_mode": "background",
+      "bg_color": "blue"
+    },
+    "_meta": { "title": "Lumen 抠图（rembg）" }
+  },
+  "3": {
+    "class_type": "LumenIDPhoto",
+    "inputs": {
+      "image": ["2", 0],
+      "size": "one_inch",
+      "bg": "blue",
+      "save_jpg": "enable"
+    },
+    "_meta": { "title": "Lumen 证件照出片" }
+  },
+  "4": {
+    "class_type": "SaveImage",
+    "inputs": { "images": ["3", 0], "filename_prefix": "lumen/idphoto_final" },
+    "_meta": { "title": "保存图像" }
+  }
+}
