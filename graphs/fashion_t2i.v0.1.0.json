@@ -1,0 +1,64 @@
+{
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": { "ckpt_name": "sd15/v1-5-pruned-emaonly.safetensors" },
+    "_meta": { "title": "Checkpoint加载器（简易）" }
+  },
+  "2": {
+    "class_type": "LoraLoader",
+    "inputs": {
+      "model": ["1", 0],
+      "clip": ["1", 1],
+      "lora_name": "fashion_style_v1-step00000500.safetensors",
+      "strength_model": 0.7,
+      "strength_clip": 0.0
+    },
+    "_meta": { "title": "LoRA加载器" }
+  },
+  "3": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "lumensty, fashion editorial photo of a woman, full body, natural light",
+      "clip": ["2", 1]
+    },
+    "_meta": { "title": "positive" }
+  },
+  "4": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "blurry, deformed, extra limbs, text, watermark, low quality",
+      "clip": ["2", 1]
+    },
+    "_meta": { "title": "negative" }
+  },
+  "5": {
+    "class_type": "EmptyLatentImage",
+    "inputs": { "width": 512, "height": 704, "batch_size": 1 }
+  },
+  "6": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 12345,
+      "steps": 20,
+      "cfg": 6.5,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 1.0,
+      "model": ["2", 0],
+      "positive": ["3", 0],
+      "negative": ["4", 0],
+      "latent_image": ["5", 0]
+    },
+    "_meta": { "title": "K采样器" }
+  },
+  "7": {
+    "class_type": "VAEDecode",
+    "inputs": { "samples": ["6", 0], "vae": ["1", 2] },
+    "_meta": { "title": "VAE解码" }
+  },
+  "8": {
+    "class_type": "SaveImage",
+    "inputs": { "images": ["7", 0], "filename_prefix": "lumen/fashion_t2i" },
+    "_meta": { "title": "保存图像" }
+  }
+}

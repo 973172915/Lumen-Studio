@@ -32,6 +32,7 @@ class Workflow:
     postprocess: dict = field(default_factory=dict)
     preprocess: dict = field(default_factory=dict)
     preflight: dict = field(default_factory=dict)
+    presets: str = ""
 
     @property
     def ref(self) -> str:
@@ -98,4 +99,5 @@ def load_workflow(path: Path) -> Workflow:
         postprocess=dict(raw.get("postprocess") or {}),
         preprocess=dict(raw.get("preprocess") or {}),
         preflight=dict(raw.get("preflight") or {}),
+        presets=str(raw.get("presets", "") or ""),
     )

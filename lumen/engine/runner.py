@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import time
+
+import yaml
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -103,9 +106,8 @@ def patch_graph(
     "生图工作流"（有 KSampler），也能跑"纯图像处理工作流"（如证件照，没有采样器）。
     """
     src_node = _find(graph, "LoadImage")
-    if src_node is None:
-        raise ValueError("图里没有 LoadImage 节点（源图）")
-    graph[src_node]["inputs"]["image"] = image_name
+    if src_node is not None:          # text2img 图没有 LoadImage，跳过
+        graph[src_node]["inputs"]["image"] = image_name
 
     if ckpt:
         ckpt_node = _find(graph, "CheckpointLoaderSimple")
@@ -227,11 +229,40 @@ def _preprocess(workflow, image_path: Path, params: dict) -> Path | None:
     raise ValueError(f"未知预处理类型 {kind!r}")
 
 
-def _postprocess(workflow, dest: Path, params: dict, client=None) -> dict:
+def _faceswap(workflow, dest: Path, source_image: Path) -> dict:
+    """调 ComfyUI 环境里的 python 跑换脸（insightface + inswapper + GFPGAN）。"""
+    cfg = workflow.postprocess or {}
+    py = cfg.get("python")
+    if not py or not Path(str(py)).exists():
+        raise FileNotFoundError(f"faceswap 需要 ComfyUI 的 python，当前配置：{py}")
+    script = Path(cfg.get("script", "tools/faceswap.py"))
+    if not script.is_absolute():
+        script = Path.cwd() / script
+
+    out = dest.with_name(f"{dest.stem}_faceswap.png")
+    cmd = [str(py), str(script), "--source", str(source_image), "--target", str(dest), "--out", str(out)]
+    if cfg.get("gfpgan", True):
+        cmd.append("--gfpgan")
+    if cfg.get("gfpgan_weight") is not None:
+        cmd += ["--gfpgan-weight", str(cfg["gfpgan_weight"])]
+
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+    if proc.returncode != 0 or not out.exists():
+        tail = (proc.stderr or proc.stdout or "")[-600:]
+        raise RuntimeError(f"faceswap 失败：{tail}")
+    return {"faceswap": str(out)}
+
+
+def _postprocess(workflow, dest: Path, params: dict, client=None, source_image: Path | None = None) -> dict:
     """工作流跑完后的"规格化"阶段：裁剪、排版、合规校验，必要时再调一次 ComfyUI 补身。"""
     kind = (workflow.postprocess or {}).get("type")
     if not kind:
         return {}
+    if kind == "faceswap":
+        if source_image is None:
+            raise ValueError("faceswap 需要原始输入图（提供脸）")
+        return _faceswap(workflow, dest, source_image)
+
     if kind == "idphoto":
         from ..spec.postprocess import run_idphoto
 
@@ -364,7 +395,14 @@ def run(
         ckpt = client.resolve_checkpoint(models[0]) if models else None
 
         positive = negative = None
-        if "scene" in params:                      # 换背景
+        if "preset" in params and workflow.presets:   # 时尚写真：姿势/场景预设
+            data = yaml.safe_load(Path(workflow.presets).read_text(encoding="utf-8")) or {}
+            entry = (data.get("presets") or {}).get(str(params["preset"]))
+            if entry is None:
+                raise ValueError(f"未知预设 {params['preset']!r}")
+            positive = str(entry["prompt"]).format(trigger=data.get("trigger", "lumensty"))
+            negative = str(data.get("negative", NEGATIVE))
+        elif "scene" in params:                    # 换背景
             positive = SCENE_PROMPTS.get(str(params["scene"]), SCENE_PROMPTS["studio"])
             negative = BACKGROUND_NEGATIVE
         elif (workflow.preprocess or {}).get("type") == "suit_mask":   # 换西装
@@ -397,7 +435,7 @@ def run(
         trace.stage("generate", (time.perf_counter() - t) * 1000, model=ckpt or "none")
 
         t = time.perf_counter()
-        extra = _postprocess(workflow, dest, params, client)
+        extra = _postprocess(workflow, dest, params, client, source_image=Path(image))
         if extra:
             trace.stage("postprocess", (time.perf_counter() - t) * 1000, artifacts=list(extra))
             trace.artifacts = extra

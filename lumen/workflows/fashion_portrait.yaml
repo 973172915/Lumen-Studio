@@ -1,42 +1,60 @@
 id: fashion-portrait
-version: 0.1.0
+version: 0.2.0
 display: 时尚写真
-description: 用自训 LoRA 把普通照片转成时尚杂志风格（保脸 + 上风格）
+description: 选一个姿势 → 生成新图（自训风格 LoRA）→ 自动换成你的脸 → GFPGAN 修复
 
 requires:
   models: [sd15/v1-5-pruned-emaonly.safetensors]
-  loras: [fashion_style_v1.safetensors]
+  loras: [fashion_style_v1-step00000500.safetensors]
   min_vram_gb: 4
 
 estimate:
-  seconds: 90
+  seconds: 200
   vram_gb: 4
 
 params:
+  preset:
+    type: enum
+    values:
+      - street_leaning
+      - street_walking
+      - street_lookback
+      - bench_sitting
+      - window_backlit
+      - studio_halfbody
+      - beach_walking
+      - rooftop_city
+      - indoor_chair
+      - outdoor_stairs
+    default: street_leaning
+    hint: 姿势/场景预设（来自数据集 caption 归纳）
   style_strength:
     type: float
     min: 0.4
     max: 1.0
-    default: 0.6
-    hint: LoRA 强度；0.8 通常够，1.0 容易过火
-  denoise:
-    type: float
-    min: 0.35
-    max: 0.8
-    default: 0.45
-    hint: 越低越像本人，越高越像杂志图
+    default: 0.7
+    hint: 风格 LoRA 强度
   steps:
     type: int
     min: 8
     max: 40
-    default: 16
+    default: 20
   cfg:
     type: float
     min: 1.0
     max: 12.0
     default: 6.5
 
-graph: graphs/fashion_portrait.v0.1.0.json
+presets: configs/fashion_presets.yaml
+
+graph: graphs/fashion_t2i.v0.1.0.json
+
+postprocess:
+  type: faceswap
+  python: F:\Comfy-Desktop\ComfyUI-Installs\ComfyUI\ComfyUI\.venv\Scripts\python.exe
+  script: tools/faceswap.py
+  gfpgan: true
+  gfpgan_weight: 0.7
 
 output:
   format: png
