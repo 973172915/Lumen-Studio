@@ -170,6 +170,7 @@ def main() -> int:
             "  num_repeats = 10",
         ]) + "\n",
         encoding="utf-8",
+        newline="\n",   # 避免 Windows 下写出 CRLF（云上用 sed 处理会踩坑）
     )
 
     train_cmd = (
