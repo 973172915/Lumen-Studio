@@ -4,7 +4,7 @@ shuffle_caption = false
 keep_tokens = 1
 
 [[datasets]]
-resolution = 512, 512
+resolution = 512
 batch_size = 2
 enable_bucket = true
 min_bucket_reso = 256

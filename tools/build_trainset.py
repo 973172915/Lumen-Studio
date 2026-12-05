@@ -159,7 +159,7 @@ def main() -> int:
             "keep_tokens = 1",
             "",
             "[[datasets]]",
-            f"resolution = {args.size}, {args.size}",
+            f"resolution = {args.size}",   # kohya 要单个整数或 [w, h]；"512, 512" 不是合法 TOML
             "batch_size = 2",
             "enable_bucket = true",
             "min_bucket_reso = 256",
