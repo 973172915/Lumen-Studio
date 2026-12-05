@@ -3,3 +3,8 @@ out/
 __pycache__/
 *.pyc
 /_scratch_*.py
+
+# 数据集（原始图太大，只保留报告与清单）
+data/fashion/raw/
+data/**/*.png
+data/**/*.jpg
