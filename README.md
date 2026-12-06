@@ -133,7 +133,7 @@ postprocess:
 | **Inchlight Fashion LoRA** | SD1.5 高对比时装风格 · rank 16 / 500 步 / 触发词 `lumensty` · 26 MB | [ModelScope](https://www.modelscope.cn/models/q973172915/inchlight-fashion-lora) |
 
 > 训练细节、消融数据、ComfyUI/diffusers 用法、许可与局限都写在模型卡里。
-> 当前为**私有**仓库，可按需申请开放。
+> 已公开，可直接下载：ashion_style_v1.safetensors（26 MB）
 
 ---
 
