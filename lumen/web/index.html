@@ -153,6 +153,21 @@ function renderWorkflow(id) {
       sel.innerHTML = (spec.values || []).map(v =>
         `<option value="${v}" ${v === spec.default ? 'selected' : ''}>${v}</option>`).join('');
       wrap.appendChild(sel);
+    } else if (name === 'seed') {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const num = document.createElement('input');
+      num.type = 'number';
+      num.id = `p-${name}`;
+      num.value = (spec.default !== undefined && spec.default !== null) ? spec.default : -1;
+      const dice = document.createElement('button');
+      dice.type = 'button'; dice.className = 'ghost'; dice.textContent = '随机';
+      dice.onclick = () => { num.value = -1; };
+      const lock = document.createElement('button');
+      lock.type = 'button'; lock.className = 'ghost'; lock.textContent = '锁定';
+      lock.onclick = () => { num.value = Math.floor(Math.random() * 2147483647); };
+      row.appendChild(num); row.appendChild(dice); row.appendChild(lock);
+      wrap.appendChild(row);
     } else {
       const input = document.createElement('input');
       input.type = 'range'; input.id = `p-${name}`;

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import random
 import subprocess
 import time
 
@@ -352,6 +353,16 @@ def run(
     job_id: str | None = None,
 ) -> tuple[Trace, Path | None]:
     params = resolve(workflow, overrides)  # 参数不合规在这里就抛，不进 GPU
+
+    # seed：manifest 里声明了就用它；-1 表示每次随机
+    seed_param = params.get("seed")
+    if seed_param is None:
+        final_seed = seed
+    elif int(seed_param) < 0:
+        final_seed = random.randint(0, 2**31 - 1)
+    else:
+        final_seed = int(seed_param)
+    seed = final_seed
 
     # 需要遮罩但没给：有些工作流能自己算（换装的西装区域）
     if mask is None and workflow.preprocess:

@@ -12,6 +12,12 @@ estimate:
   vram_gb: 4
 
 params:
+  seed:
+    type: int
+    min: -1
+    max: 2147483647
+    default: -1
+    hint: -1 每次随机；填固定值可复现
   denoise:
     type: float
     min: 0.2
