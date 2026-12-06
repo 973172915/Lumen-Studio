@@ -424,32 +424,59 @@ def run(
             positive = POSITIVE.format(style=params.get("style", "natural"))
             negative = NEGATIVE
 
-        out_node = patch_graph(
-            graph,
-            image_name=image_name,
-            ckpt=ckpt,
-            positive=positive,
-            negative=negative,
-            seed=seed,
-            steps=params.get("steps"),
-            cfg=params.get("cfg"),
-            denoise=params.get("denoise"),
-            mask_name=mask_name,
-            grow_mask=params.get("grow_mask"),
-            matte_bg=params.get("bg"),
-            lora_strength=params.get("style_strength"),
-        )
-
-        t = time.perf_counter()
+        retries = int((workflow.postprocess or {}).get("retries", 0) or 0)
+        attempts = max(1, retries + 1)
+        last_error: Exception | None = None
+        extra: dict = {}
         dest = out_dir / f"{trace.job_id}.png"
-        client.run(graph, output_node=out_node, dest=dest)
-        trace.stage("generate", (time.perf_counter() - t) * 1000, model=ckpt or "none")
 
-        t = time.perf_counter()
-        extra = _postprocess(workflow, dest, params, client, source_image=Path(image))
-        if extra:
-            trace.stage("postprocess", (time.perf_counter() - t) * 1000, artifacts=list(extra))
-            trace.artifacts = extra
+        # 生成 + 后处理；后处理失败（常见：生成的图里没有脸）就换 seed 重来
+        for attempt in range(attempts):
+            attempt_seed = seed if attempt == 0 else random.randint(0, 2**31 - 1)
+            graph = json.loads(workflow.graph.read_text(encoding="utf-8"))
+            out_node = patch_graph(
+                graph,
+                image_name=image_name,
+                ckpt=ckpt,
+                positive=positive,
+                negative=negative,
+                seed=attempt_seed,
+                steps=params.get("steps"),
+                cfg=params.get("cfg"),
+                denoise=params.get("denoise"),
+                mask_name=mask_name,
+                grow_mask=params.get("grow_mask"),
+                matte_bg=params.get("bg"),
+                lora_strength=params.get("style_strength"),
+            )
+            dest = out_dir / (
+                f"{trace.job_id}.png" if attempt == 0 else f"{trace.job_id}_try{attempt + 1}.png"
+            )
+
+            t = time.perf_counter()
+            client.run(graph, output_node=out_node, dest=dest)
+            trace.stage(
+                "generate", (time.perf_counter() - t) * 1000,
+                model=ckpt or "none", attempt=attempt + 1, seed=attempt_seed,
+            )
+
+            t = time.perf_counter()
+            try:
+                extra = _postprocess(workflow, dest, params, client, source_image=Path(image))
+                if extra:
+                    trace.stage("postprocess", (time.perf_counter() - t) * 1000, artifacts=list(extra))
+                    trace.artifacts = extra
+                last_error = None
+                break
+            except Exception as exc:  # 后处理失败 → 记录并重试
+                last_error = exc
+                trace.stage(
+                    "postprocess_failed", (time.perf_counter() - t) * 1000,
+                    attempt=attempt + 1, error=str(exc)[:200],
+                )
+
+        if last_error is not None:
+            raise last_error
 
         trace.outcome = "ok"
         return trace, dest

@@ -60,6 +60,7 @@ postprocess:
   python: F:\Comfy-Desktop\ComfyUI-Installs\ComfyUI\ComfyUI\.venv\Scripts\python.exe
   script: tools/faceswap.py
   gfpgan: true
+  retries: 2
   gfpgan_weight: 0.7
 
 output:

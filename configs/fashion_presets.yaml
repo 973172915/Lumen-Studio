@@ -1,59 +1,64 @@
 # 时尚写真姿势/场景预设
 # 来源：数据集 96 条 caption 里的高频构图模式（站姿/坐姿/倚靠/回眸 × 街头/室内/海边）
 # 说明：prompt 只描述"拍什么"，不加具体人名/衣服细节，方便复用。
+#
+# 构图约束很关键：SD1.5 在竖图上倾向"人物占满画面"，不写"整身可见"就会把头裁掉。
 
 trigger: lumensty
 
-negative: blurry, deformed, extra limbs, extra fingers, text, watermark, low quality, plastic skin
+negative: >-
+  cropped head, head out of frame, out of frame, close-up crop, missing head,
+  faceless, blurry, deformed, extra limbs, extra fingers, text, watermark,
+  low quality, plastic skin
 
 presets:
   street_leaning:
     label: 街头倚墙
     prompt: >-
-      {trigger}, fashion editorial photo of a woman, leaning against a brick wall,
-      full body, one hand on the wall, daylight, shallow depth of field
+      {trigger}, fashion editorial photo of a woman, full body shot, entire figure visible,
+      head to toe, leaning against a brick wall, one hand on the wall, daylight, shallow depth of field
   street_walking:
     label: 都市街拍
     prompt: >-
-      {trigger}, fashion editorial photo of a woman, walking on a city street,
-      full body, motion in hair, urban background, natural light
+      {trigger}, fashion editorial photo of a woman, full body shot, entire figure visible,
+      head to toe, walking on a city street, motion in hair, urban background, natural light
   street_lookback:
     label: 街角回眸
     prompt: >-
-      {trigger}, fashion editorial photo of a woman, looking back over her shoulder,
-      half body, street corner, soft bokeh background
+      {trigger}, fashion editorial photo of a woman, upper body, three-quarter view,
+      looking back over her shoulder, street corner, soft bokeh background
   bench_sitting:
     label: 长椅坐姿
     prompt: >-
-      {trigger}, fashion editorial photo of a woman, sitting on a concrete bench,
-      full body, legs crossed, relaxed pose, daylight
+      {trigger}, fashion editorial photo of a woman, full body shot, entire figure visible,
+      sitting on a concrete bench, legs crossed, relaxed pose, daylight
   window_backlit:
     label: 窗前逆光
     prompt: >-
-      {trigger}, fashion editorial portrait of a woman, standing by a large window,
+      {trigger}, fashion editorial portrait of a woman, upper body, standing by a large window,
       backlit, rim light on hair, indoor, soft contrast
   studio_halfbody:
     label: 棚拍半身
     prompt: >-
-      {trigger}, fashion studio portrait of a woman, half body, clean gray backdrop,
-      soft directional light, editorial styling
+      {trigger}, fashion studio portrait of a woman, upper body, front facing,
+      clean gray backdrop, soft directional light, editorial styling
   beach_walking:
     label: 海边漫步
     prompt: >-
-      {trigger}, fashion editorial photo of a woman, walking on a beach,
-      full body, flowing dress, warm sunset light, ocean horizon
+      {trigger}, fashion editorial photo of a woman, full body shot, entire figure visible,
+      head to toe, walking on a beach, flowing dress, warm sunset light, ocean horizon
   rooftop_city:
     label: 天台眺望
     prompt: >-
-      {trigger}, fashion editorial photo of a woman, standing on a rooftop,
-      city skyline behind, full body, wind, golden hour
+      {trigger}, fashion editorial photo of a woman, full body shot, entire figure visible,
+      head to toe, standing on a rooftop, city skyline behind, wind, golden hour
   indoor_chair:
     label: 室内沙发
     prompt: >-
-      {trigger}, fashion editorial photo of a woman, sitting in a vintage armchair,
-      half body, warm indoor light, curtain background
+      {trigger}, fashion editorial photo of a woman, upper body, front facing,
+      sitting in a vintage armchair, warm indoor light, curtain background
   outdoor_stairs:
     label: 楼梯侧坐
     prompt: >-
-      {trigger}, fashion editorial photo of a woman, sitting sideways on stone stairs,
-      full body, side profile, natural shadow
+      {trigger}, fashion editorial photo of a woman, full body shot, entire figure visible,
+      head to toe, sitting sideways on stone stairs, natural shadow
