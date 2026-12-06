@@ -40,7 +40,9 @@
               cursor:pointer; transition:.15s; }
   .dropzone:hover, .dropzone.over { border-color:var(--accent); background:rgba(122,162,255,.06); }
   .link { color:var(--accent); }
-  .thumbs { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:14px; margin-top:6px; }
+  .thumbs { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; margin-top:6px; }
+  .promptbox { margin-top:8px; padding:8px 10px; background:#0b0e13; border:1px solid var(--line);
+               border-radius:8px; line-height:1.55; word-break:break-word; }
   .thumb { background:#0b0e13; border:1px solid var(--line); border-radius:12px; padding:10px; }
   .thumb img { width:100%; border-radius:8px; display:block; }
   .thumb .cap { font-size:12px; color:var(--dim); margin-top:8px; }
@@ -122,6 +124,7 @@ let WORKFLOWS = [];
 let current = null;
 
 const fmt = (n, d=2) => (n === null || n === undefined) ? '—' : Number(n).toFixed(d);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 async function boot() {
   const r = await fetch('/api/workflows');
@@ -309,10 +312,23 @@ function renderCard(job, files, label) {
   const el = document.createElement('div');
   el.className = 'thumb';
   const errText = job.error ? `[${job.error_class || 'error'}] ${job.error}` : '无产物';
+
+  const pr = job.trace && job.trace.artifacts && job.trace.artifacts.prompt;
+  const promptBlock = pr ? `
+    <div class="promptbox">
+      <div class="muted" style="font-size:11px">用户输入 · ${pr.seconds || 0}s${pr.degraded ? ' · 降级' : ''}</div>
+      <div style="font-size:12px">${esc(pr.user || '')}</div>
+      <div class="muted" style="font-size:11px;margin-top:6px">正向提示词</div>
+      <div style="font-size:12px;color:var(--accent)">${esc(pr.positive || '')}</div>
+      <div class="muted" style="font-size:11px;margin-top:6px">负向提示词</div>
+      <div style="font-size:12px;color:var(--bad)">${esc(pr.negative || '')}</div>
+    </div>` : '';
+
   el.innerHTML = `
     ${pick ? `<img src="/api/jobs/${job.id}/files/${pick}?t=${Date.now()}">` : `<div class="muted">${errText}</div>`}
     <div class="cap">${label || job.workflow} · ${score}</div>
-    ${findings}`;
+    ${findings}
+    ${promptBlock}`;
   $('thumbs').appendChild(el);
 }
 
