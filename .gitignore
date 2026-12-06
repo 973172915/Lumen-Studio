@@ -8,3 +8,8 @@ __pycache__/
 data/fashion/raw/
 data/**/*.png
 data/**/*.jpg
+
+# 训练集压缩包与临时权重（体积大/可再生成）
+data/**/*.zip
+gfpgan/
+*.partial
