@@ -149,7 +149,7 @@ postprocess:
 | insightface `buffalo_l` | 275 MB | 人脸检测/识别 |
 | `GFPGANv1.4.pth` | 348 MB | 人脸修复 |
 | Qwen2.5-1.5B-Instruct | 3.0 GB | 中文提示词改写 |
-| 自训 LoRA `fashion_style_v1-step00000500.safetensors` | 26 MB | 时尚写真风格 |
+| 自训 LoRA `fashion_style_v1` | 26 MB | 时尚写真风格（[ModelScope](https://www.modelscope.cn/models/q973172915/inchlight-fashion-lora)） |
 
 ### 需要在本机改的路径
 
