@@ -27,8 +27,10 @@ def compile_prompt(
     max_new_tokens: int = 220,
     timeout_s: float = 300.0,
 ) -> dict:
-    if not Path(python).exists():
-        raise PromptBridgeError(f"找不到 python：{python}")
+    if not python or not str(python).strip():
+        raise PromptBridgeError("没有配置 python（manifest 的 prompt.python）")
+    if not Path(python).is_file():
+        raise PromptBridgeError(f"python 不是可执行文件：{python}")
 
     cmd = [
         str(python), "-m", "lumen.prompt.compiler", user_text,

@@ -18,6 +18,11 @@ def coerce(spec: ParamSpec, raw):
             value = float(raw)
         except (TypeError, ValueError):
             raise ParamError(f"{spec.name} 需要数字，收到 {raw!r}")
+    elif spec.type == "text":
+        value = "" if raw is None else str(raw)
+        if len(value) > 400:
+            raise ParamError(f"{spec.name} 太长（{len(value)} > 400 字符）")
+        return value.strip()
     elif spec.type == "enum":
         value = str(raw)
         if spec.values and value not in spec.values:

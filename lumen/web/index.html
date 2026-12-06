@@ -200,7 +200,7 @@ function collectParams() {
   for (const [name, spec] of Object.entries(current.params)) {
     const el = $(`p-${name}`);
     if (!el) continue;
-    params[name] = spec.type === 'enum' ? el.value : Number(el.value);
+    params[name] = (spec.type === 'enum' || spec.type === 'text') ? el.value : Number(el.value);
   }
   return params;
 }

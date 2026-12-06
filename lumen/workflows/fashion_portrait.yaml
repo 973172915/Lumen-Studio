@@ -59,6 +59,7 @@ presets: configs/fashion_presets.yaml
 
 prompt:
   compile: llm
+  python: F:\Comfy-Desktop\ComfyUI-Installs\ComfyUI\ComfyUI\.venv\Scripts\python.exe
   model: F:\Comfy-Desktop\ComfyUI-Shared\models\llm\models\Qwen--Qwen2.5-1.5B-Instruct\snapshots\master
   max_new_tokens: 220
 
