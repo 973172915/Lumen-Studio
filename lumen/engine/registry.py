@@ -33,6 +33,7 @@ class Workflow:
     preprocess: dict = field(default_factory=dict)
     preflight: dict = field(default_factory=dict)
     presets: str = ""
+    prompt_cfg: dict = field(default_factory=dict)
 
     @property
     def ref(self) -> str:
@@ -100,4 +101,5 @@ def load_workflow(path: Path) -> Workflow:
         preprocess=dict(raw.get("preprocess") or {}),
         preflight=dict(raw.get("preflight") or {}),
         presets=str(raw.get("presets", "") or ""),
+        prompt_cfg=dict(raw.get("prompt") or {}),
     )

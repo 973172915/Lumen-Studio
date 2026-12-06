@@ -153,6 +153,13 @@ function renderWorkflow(id) {
       sel.innerHTML = (spec.values || []).map(v =>
         `<option value="${v}" ${v === spec.default ? 'selected' : ''}>${v}</option>`).join('');
       wrap.appendChild(sel);
+    } else if (spec.type === 'text') {
+      const ta = document.createElement('textarea');
+      ta.id = `p-${name}`;
+      ta.rows = 3;
+      ta.placeholder = '例如：想在咖啡馆拍一张，穿白衬衫，逆光，胶片感';
+      ta.value = spec.default || '';
+      wrap.appendChild(ta);
     } else if (name === 'seed') {
       const row = document.createElement('div');
       row.className = 'row';

@@ -13,6 +13,10 @@ estimate:
   vram_gb: 4
 
 params:
+  prompt_text:
+    type: text
+    default: ""
+    hint: 用一句话描述你想要的画面（中文即可），留空则使用下面的预设
   seed:
     type: int
     min: -1
@@ -52,6 +56,11 @@ params:
     default: 6.5
 
 presets: configs/fashion_presets.yaml
+
+prompt:
+  compile: llm
+  model: F:\Comfy-Desktop\ComfyUI-Shared\models\llm\models\Qwen--Qwen2.5-1.5B-Instruct\snapshots\master
+  max_new_tokens: 220
 
 graph: graphs/fashion_t2i.v0.1.0.json
 

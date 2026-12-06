@@ -424,6 +424,44 @@ def run(
             positive = POSITIVE.format(style=params.get("style", "natural"))
             negative = NEGATIVE
 
+        # 用户自定义提示词：用本地 LLM 编译成 positive / negative
+        user_text = str(params.get("prompt_text") or "").strip()
+        if user_text and (workflow.prompt_cfg or {}).get("compile") == "llm":
+            cfg = workflow.prompt_cfg
+            t_compile = time.perf_counter()
+            try:
+                from ..prompt.compiler import rewrite as _compile_inproc
+                import torch  # noqa: F401
+
+                compiled = _compile_inproc(
+                    user_text,
+                    model_dir=cfg.get("model", ""),
+                    max_new_tokens=int(cfg.get("max_new_tokens", 220)),
+                )
+            except ImportError:
+                # 当前解释器没有 torch → 用子进程借 ComfyUI 的 python
+                from ..prompt.bridge import compile_prompt as _compile_bridge
+
+                compiled = _compile_bridge(
+                    user_text,
+                    python=cfg.get("python", ""),
+                    model_dir=cfg.get("model", ""),
+                    max_new_tokens=int(cfg.get("max_new_tokens", 220)),
+                )
+            positive = compiled["positive"]
+            negative = compiled["negative"]
+            trace.artifacts["prompt"] = {
+                "user": user_text,
+                "positive": positive,
+                "negative": negative,
+                "seconds": compiled.get("seconds", 0),
+                "degraded": compiled.get("degraded", False),
+            }
+            trace.stage(
+                "prompt_compile", (time.perf_counter() - t_compile) * 1000,
+                llm_seconds=compiled.get("seconds", 0), degraded=compiled.get("degraded", False),
+            )
+
         retries = int((workflow.postprocess or {}).get("retries", 0) or 0)
         attempts = max(1, retries + 1)
         last_error: Exception | None = None
