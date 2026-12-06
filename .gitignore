@@ -13,3 +13,6 @@ data/**/*.jpg
 data/**/*.zip
 gfpgan/
 *.partial
+
+# 发布产物（模型权重，走 ModelScope 而不是 git）
+release/
