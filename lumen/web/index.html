@@ -316,8 +316,8 @@ function renderCard(job, files, label) {
   const pr = job.trace && job.trace.artifacts && job.trace.artifacts.prompt;
   const promptBlock = pr ? `
     <div class="promptbox">
-      <div class="muted" style="font-size:11px">用户输入 · ${pr.seconds || 0}s${pr.degraded ? ' · 降级' : ''}</div>
-      <div style="font-size:12px">${esc(pr.user || '')}</div>
+      <div class="muted" style="font-size:11px">${pr.user ? '用户输入' : '来源：' + (pr.source || '预设')}${pr.seconds ? ' · ' + pr.seconds + 's' : ''}${pr.degraded ? ' · 降级' : ''}</div>
+      ${pr.user ? `<div style="font-size:12px">${esc(pr.user)}</div>` : ''}
       <div class="muted" style="font-size:11px;margin-top:6px">正向提示词</div>
       <div style="font-size:12px;color:var(--accent)">${esc(pr.positive || '')}</div>
       <div class="muted" style="font-size:11px;margin-top:6px">负向提示词</div>

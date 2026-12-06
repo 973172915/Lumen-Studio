@@ -405,6 +405,7 @@ def run(
         models = workflow.requires.get("models") or []
         ckpt = client.resolve_checkpoint(models[0]) if models else None
 
+        prompt_source = "default"
         positive = negative = None
         if "preset" in params and workflow.presets:   # 时尚写真：姿势/场景预设
             data = yaml.safe_load(Path(workflow.presets).read_text(encoding="utf-8")) or {}
@@ -413,16 +414,21 @@ def run(
                 raise ValueError(f"未知预设 {params['preset']!r}")
             positive = str(entry["prompt"]).format(trigger=data.get("trigger", "lumensty"))
             negative = str(data.get("negative", NEGATIVE))
+            prompt_source = "preset"
         elif "scene" in params:                    # 换背景
             positive = SCENE_PROMPTS.get(str(params["scene"]), SCENE_PROMPTS["studio"])
             negative = BACKGROUND_NEGATIVE
+            prompt_source = "scene"
         elif (workflow.preprocess or {}).get("type") == "suit_mask":   # 换西装
             positive, negative = SUIT_POSITIVE, SUIT_NEGATIVE
+            prompt_source = "suit"
         elif needs_mask:                           # 局部重绘
             positive, negative = INPAINT_POSITIVE, INPAINT_NEGATIVE
+            prompt_source = "inpaint"
         elif "denoise" in params:                  # 人像精修
             positive = POSITIVE.format(style=params.get("style", "natural"))
             negative = NEGATIVE
+            prompt_source = "retouch"
 
         # 用户自定义提示词：用本地 LLM 编译成 positive / negative
         user_text = str(params.get("prompt_text") or "").strip()
@@ -450,6 +456,7 @@ def run(
                 )
             positive = compiled["positive"]
             negative = compiled["negative"]
+            prompt_source = "llm"
             trace.artifacts["prompt"] = {
                 "user": user_text,
                 "positive": positive,
@@ -461,6 +468,20 @@ def run(
                 "prompt_compile", (time.perf_counter() - t_compile) * 1000,
                 llm_seconds=compiled.get("seconds", 0), degraded=compiled.get("degraded", False),
             )
+
+        # 无论走 LLM 还是预设，都把最终提示词记进 trace，前端才能展示
+        trace.artifacts.setdefault(
+            "prompt",
+            {
+                "user": user_text,
+                "positive": positive or "",
+                "negative": negative or "",
+                "seconds": 0,
+                "degraded": False,
+                "source": prompt_source,
+            },
+        )
+        trace.artifacts["prompt"]["source"] = trace.artifacts["prompt"].get("source") or prompt_source
 
         retries = int((workflow.postprocess or {}).get("retries", 0) or 0)
         attempts = max(1, retries + 1)
@@ -503,7 +524,7 @@ def run(
                 extra = _postprocess(workflow, dest, params, client, source_image=Path(image))
                 if extra:
                     trace.stage("postprocess", (time.perf_counter() - t) * 1000, artifacts=list(extra))
-                    trace.artifacts = extra
+                    trace.artifacts.update(extra)
                 last_error = None
                 break
             except Exception as exc:  # 后处理失败 → 记录并重试
