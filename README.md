@@ -150,7 +150,7 @@ postprocess:
 
 ### 需要在本机改的路径
 
-`lumen/workflows/*.yaml` 里有两处绝对路径，换成你机器上的：
+`lumen/workflows/*.yaml` ：
 
 ```yaml
 prompt:
@@ -201,7 +201,7 @@ lumen/
 
 ---
 
-## 已知边界（面试要主动说）
+## 已知边界
 
 1. **换脸模型 `inswapper_128` 明确禁止商用** —— 演示可以，产品化必须换方案（IPAdapter FaceID / 商采）
 2. **侧脸、小脸换不好** —— inswapper 只在 128×128 上做替换，脸 < 96px 或大侧脸会糊
